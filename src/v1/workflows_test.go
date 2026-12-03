@@ -36,3 +36,11 @@ func TestDeployWorkflows_Concurrency(t *testing.T) {
 		})
 	}
 }
+
+func TestFrontendMonitorWorkflow_PluginOptional(t *testing.T) {
+	t.Parallel()
+	wf := frontendMonitorWorkflow("dominion")
+	if !strings.Contains(wf, "if [ -f custom-templates.plugin.mjs ]; then\n            node custom-templates.plugin.mjs") {
+		t.Errorf("monitor workflow must run custom-templates.plugin.mjs only when the frontend still has it: runtime-template frontends deleted it")
+	}
+}

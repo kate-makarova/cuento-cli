@@ -33,7 +33,10 @@ jobs:
           NR_ACCOUNT_ID: "8128948"
         run: |
           npm run build
-          node custom-templates.plugin.mjs --configuration production
+          # Frontends before runtime templates still build custom templates in with this plugin.
+          if [ -f custom-templates.plugin.mjs ]; then
+            node custom-templates.plugin.mjs --configuration production
+          fi
 
       - name: Clear old files (preserving custom styles and uploads)
         uses: appleboy/ssh-action@v1.0.3
