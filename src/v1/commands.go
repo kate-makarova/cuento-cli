@@ -10,7 +10,7 @@ import (
 
 // ─── Non-interactive commands ─────────────────────────────────────────────────
 
-const cliVersion = "2.1.1"
+const cliVersion = "2.1.2"
 
 const usageText = `Usage:
   cuento-cli                         interactive menu
