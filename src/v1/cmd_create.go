@@ -243,43 +243,7 @@ chmod -R 755 /var/www`)
 		{
 			name: "Configure Caddy",
 			fn: func() error {
-				caddyfile := fmt.Sprintf(`{
-    servers {
-        metrics
-    }
-}
-
-%s {
-    handle /ws {
-        reverse_proxy 127.0.0.1:8080 {
-            flush_interval -1
-            transport http {
-                keepalive off
-            }
-        }
-    }
-
-    # 1. API first (Specific path)
-    handle /api/* {
-        uri strip_prefix /api
-        reverse_proxy 127.0.0.1:8080
-    }
-
-    # 2. Backend static files
-    handle /backend/* {
-        root * /var/www/backend
-        file_server
-    }
-
-    # 3. Frontend (The "Catch-all")
-    handle {
-        root * /var/www/frontend
-        file_server
-        # Essential for Angular routing
-        try_files {path} /index.html
-    }
-}
-`, cfg.Domain)
+				caddyfile := caddyfileFor(cfg.Domain)
 				if err := remote.writeFile(caddyfile, "/etc/caddy/Caddyfile"); err != nil {
 					return err
 				}
@@ -385,4 +349,47 @@ chmod 600 ~/.ssh/authorized_keys`, pubKey))
 	fmt.Println(yellow("    1. Import default permissions"))
 	fmt.Println(yellow("    2. Add a system user for the initial configuration"))
 	fmt.Println()
+}
+
+// caddyfileFor returns the Caddyfile the create wizard installs for domain.
+func caddyfileFor(domain string) string {
+	return fmt.Sprintf(`{
+    servers {
+        metrics
+    }
+}
+
+%s {
+    handle /ws {
+        reverse_proxy 127.0.0.1:8080 {
+            flush_interval -1
+            transport http {
+                keepalive off
+            }
+        }
+    }
+
+    # 1. API first (Specific path)
+    handle /api/* {
+        uri strip_prefix /api
+        reverse_proxy 127.0.0.1:8080
+    }
+
+    # 2. Backend static files
+    handle /backend/* {
+        root * /var/www/backend
+        file_server
+    }
+
+    # 3. Frontend (The "Catch-all")
+    handle {
+        root * /var/www/frontend
+        # Compress static assets only: /api has streaming (text/event-stream) endpoints
+        encode zstd gzip
+        file_server
+        # Essential for Angular routing
+        try_files {path} /index.html
+    }
+}
+`, domain)
 }
