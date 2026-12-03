@@ -18,6 +18,7 @@ const usageText = `Usage:
   cuento-cli update --project NAME [--apply-migration]
   cuento-cli diagnostics --project NAME [--json]
   cuento-cli reset-pipeline --project NAME
+  cuento-cli set-jwt-secret --project NAME
   cuento-cli version
   cuento-cli help
 
@@ -51,7 +52,7 @@ func parseCommand(args []string, projects map[string]*ProjectConfig) (command, e
 		return cmd, noExtraArgs(args[1:])
 	case "list":
 		return cmd, noExtraArgs(args[1:])
-	case "update", "diagnostics", "reset-pipeline":
+	case "update", "diagnostics", "reset-pipeline", "set-jwt-secret":
 	default:
 		return command{}, usageError{fmt.Sprintf("unknown command %q", cmd.name)}
 	}
@@ -130,6 +131,8 @@ func runCommand(args []string, app *AppConfig) int {
 		runDiagnosticsReport(cmd.project, saved, cmd.asJSON)
 	case "reset-pipeline":
 		runResetPipeline(app, cmd.project, saved)
+	case "set-jwt-secret":
+		runSetJWTSecret(app, cmd.project, saved)
 	}
 	return 0
 }

@@ -127,6 +127,7 @@ func main() {
 		fmt.Println("  8. Deploy monitoring branch")
 		fmt.Println("  9. Set superuser")
 		fmt.Println("  10. Database backup")
+		fmt.Println("  11. Set JWT secret")
 		fmt.Println()
 
 		action := promptRequired("Enter choice")
@@ -154,6 +155,8 @@ func main() {
 			runSetSuperuser(app, name, saved)
 		case "10":
 			runDatabaseBackup(app, name, saved)
+		case "11":
+			runSetJWTSecret(app, name, saved)
 		default:
 			fmt.Println(red("Invalid choice."))
 		}
