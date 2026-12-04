@@ -23,6 +23,7 @@ func TestParseCommand_Valid(t *testing.T) {
 		{"diagnostics", []string{"diagnostics", "--project", "dominion"}, command{name: "diagnostics", project: "dominion"}},
 		{"diagnostics json", []string{"diagnostics", "--project", "dominion", "--json"}, command{name: "diagnostics", project: "dominion", asJSON: true}},
 		{"reset pipeline", []string{"reset-pipeline", "--project", "dominion"}, command{name: "reset-pipeline", project: "dominion"}},
+		{"set JWT secret", []string{"set-jwt-secret", "--project", "dominion"}, command{name: "set-jwt-secret", project: "dominion"}},
 	}
 
 	for _, tt := range tests {

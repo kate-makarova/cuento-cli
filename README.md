@@ -107,6 +107,10 @@ Fetches the latest `permissions.csv` from the upstream backend repository and in
 
 Re-applies the current upstream GitHub Actions workflow files to both the backend and frontend forks (on both `main` and `release` branches). Use this when the upstream workflows have changed and the update command warns you about it.
 
+### Set JWT secret
+
+Adds a random `JWT_SECRET` to the backend's systemd service and restarts the backend. The backend signs login tokens with it and refuses to start without one. New projects get a secret during setup; run this once on projects created before that. If the service already has a secret, it is left unchanged: replacing it would log every user out.
+
 ---
 
 ## Non-interactive mode
@@ -118,6 +122,7 @@ cuento-cli list                                         # saved project names, o
 cuento-cli update --project NAME [--apply-migration]
 cuento-cli diagnostics --project NAME [--json]
 cuento-cli reset-pipeline --project NAME
+cuento-cli set-jwt-secret --project NAME
 cuento-cli version
 cuento-cli help
 ```

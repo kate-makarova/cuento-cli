@@ -257,27 +257,11 @@ usermod -aG www-data cuento`)
 		{
 			name: "Install backend systemd service",
 			fn: func() error {
-				unit := fmt.Sprintf(`[Unit]
-Description=Cuento Backend Service
-After=network.target mariadb.service
-
-[Service]
-User=cuento
-Group=cuento
-WorkingDirectory=/var/www/backend
-ExecStart=/var/www/backend/cuento-backend
-Restart=always
-RestartSec=5
-Environment="GIN_MODE=release"
-Environment="DB_USER=%s"
-Environment="DB_PASSWORD=%s"
-Environment="DB_HOST=localhost"
-Environment="DB_PORT=3306"
-Environment="DB_NAME=%s"
-
-[Install]
-WantedBy=multi-user.target
-`, cfg.DBUser, cfg.DBPass, cfg.DBName)
+				jwtSecret, err := generateJWTSecret()
+				if err != nil {
+					return err
+				}
+				unit := backendUnitFor(cfg.DBUser, cfg.DBPass, cfg.DBName, jwtSecret)
 				if err := remote.writeFile(unit, "/etc/systemd/system/cuento-backend.service"); err != nil {
 					return err
 				}
@@ -349,6 +333,32 @@ chmod 600 ~/.ssh/authorized_keys`, pubKey))
 	fmt.Println(yellow("    1. Import default permissions"))
 	fmt.Println(yellow("    2. Add a system user for the initial configuration"))
 	fmt.Println()
+}
+
+// backendUnitFor returns the systemd unit the create wizard installs for the backend.
+func backendUnitFor(dbUser, dbPass, dbName, jwtSecret string) string {
+	return fmt.Sprintf(`[Unit]
+Description=Cuento Backend Service
+After=network.target mariadb.service
+
+[Service]
+User=cuento
+Group=cuento
+WorkingDirectory=/var/www/backend
+ExecStart=/var/www/backend/cuento-backend
+Restart=always
+RestartSec=5
+Environment="GIN_MODE=release"
+Environment="DB_USER=%s"
+Environment="DB_PASSWORD=%s"
+Environment="DB_HOST=localhost"
+Environment="DB_PORT=3306"
+Environment="DB_NAME=%s"
+Environment="JWT_SECRET=%s"
+
+[Install]
+WantedBy=multi-user.target
+`, dbUser, dbPass, dbName, jwtSecret)
 }
 
 // caddyfileFor returns the Caddyfile the create wizard installs for domain.
