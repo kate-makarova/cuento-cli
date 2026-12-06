@@ -6,6 +6,8 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+
+	"github.com/kate-makarova/cuento-cli/pkg/cli"
 )
 
 // ─── Config ───────────────────────────────────────────────────────────────────
@@ -90,11 +92,11 @@ func loadConfig() *AppConfig {
 func saveConfig(app *AppConfig, projectName string, cfg *Config) {
 	path, err := configPath()
 	if err != nil {
-		fmt.Println(yellow("  ⚠  Could not determine config path: " + err.Error()))
+		fmt.Println(cli.Yellow("  ⚠  Could not determine config path: " + err.Error()))
 		return
 	}
 	if err := os.MkdirAll(filepath.Dir(path), 0700); err != nil {
-		fmt.Println(yellow("  ⚠  Could not create config directory: " + err.Error()))
+		fmt.Println(cli.Yellow("  ⚠  Could not create config directory: " + err.Error()))
 		return
 	}
 	app.Projects[projectName] = &ProjectConfig{
@@ -115,11 +117,11 @@ func saveConfig(app *AppConfig, projectName string, cfg *Config) {
 	}
 	data, err := json.MarshalIndent(app, "", "  ")
 	if err != nil {
-		fmt.Println(yellow("  ⚠  Could not encode config: " + err.Error()))
+		fmt.Println(cli.Yellow("  ⚠  Could not encode config: " + err.Error()))
 		return
 	}
 	if err := os.WriteFile(path, data, 0600); err != nil {
-		fmt.Println(yellow("  ⚠  Could not save config: " + err.Error()))
+		fmt.Println(cli.Yellow("  ⚠  Could not save config: " + err.Error()))
 		return
 	}
 	fmt.Printf("  Credentials saved to %s\n", path)

@@ -1,4 +1,4 @@
-package main
+package cli
 
 import (
 	"os"
@@ -27,37 +27,37 @@ var colorsEnabled = runtime.GOOS != "windows" &&
 	term.IsTerminal(int(os.Stdout.Fd())) &&
 	os.Getenv("NO_COLOR") == ""
 
-func bold(s string) string {
+func Bold(s string) string {
 	if colorsEnabled {
 		return colorBold + s + colorReset
 	}
 	return s
 }
-func green(s string) string {
+func Green(s string) string {
 	if colorsEnabled {
 		return colorGreen + s + colorReset
 	}
 	return s
 }
-func red(s string) string {
+func Red(s string) string {
 	if colorsEnabled {
 		return colorRed + s + colorReset
 	}
 	return s
 }
-func yellow(s string) string {
+func Yellow(s string) string {
 	if colorsEnabled {
 		return colorYellow + s + colorReset
 	}
 	return s
 }
-func blue(s string) string {
+func Blue(s string) string {
 	if colorsEnabled {
 		return colorBlue + s + colorReset
 	}
 	return s
 }
-func cyan(s string) string {
+func Cyan(s string) string {
 	if colorsEnabled {
 		return colorCyan + s + colorReset
 	}

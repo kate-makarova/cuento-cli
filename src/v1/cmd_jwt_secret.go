@@ -1,22 +1,14 @@
 package main
 
 import (
-	"crypto/rand"
-	"encoding/hex"
 	"fmt"
 	"strings"
+
+	"github.com/kate-makarova/cuento-cli/pkg/cli"
+	"github.com/kate-makarova/cuento-cli/pkg/server"
 )
 
 // ─── SET JWT SECRET ───────────────────────────────────────────────────────────
-
-// generateJWTSecret returns 32 random bytes as hex: 64 characters, safe inside sed and systemd quoting.
-func generateJWTSecret() (string, error) {
-	b := make([]byte, 32)
-	if _, err := rand.Read(b); err != nil {
-		return "", fmt.Errorf("generating JWT secret: %w", err)
-	}
-	return hex.EncodeToString(b), nil
-}
 
 // setJWTSecretScript adds JWT_SECRET to the backend service and restarts the backend, unless the
 // service already has one: replacing it would log every user out. Prints "added" or "kept".
@@ -33,32 +25,29 @@ fi`, secret)
 
 func runSetJWTSecret(app *AppConfig, projectName string, saved *ProjectConfig) {
 	if saved == nil {
-		fatalExit(red("  ✗ No saved config for project " + projectName))
+		cli.FatalExit(cli.Red("  ✗ No saved config for project " + projectName))
 	}
 
-	var remote *Remote
+	var remote *server.Remote
 	var result string
 
-	runSteps([]step{
+	cli.RunSteps([]cli.Step{
 		{
-			name: "Connect to server",
-			fn: func() error {
-				client, err := connectSSH(saved.ServerIP, "22", saved.SSHUser, saved.SSHPass)
-				if err != nil {
-					return err
-				}
-				remote = &Remote{client: client, sudoPass: saved.SudoPass}
-				return nil
+			Name: "Connect to server",
+			Fn: func() error {
+				var err error
+				remote, err = server.Connect(saved.ServerIP, saved.SSHUser, saved.SSHPass, saved.SudoPass)
+				return err
 			},
 		},
 		{
-			name: "Set JWT_SECRET in systemd service and restart",
-			fn: func() error {
-				secret, err := generateJWTSecret()
+			Name: "Set JWT_SECRET in systemd service and restart",
+			Fn: func() error {
+				secret, err := server.GenerateSecret()
 				if err != nil {
 					return err
 				}
-				out, err := remote.runWithOutput(setJWTSecretScript(secret), "")
+				out, err := remote.RunWithOutput(setJWTSecretScript(secret), "")
 				result = strings.TrimSpace(out)
 				return err
 			},
@@ -66,13 +55,13 @@ func runSetJWTSecret(app *AppConfig, projectName string, saved *ProjectConfig) {
 	}, 0, nil)
 
 	if remote != nil {
-		remote.client.Close()
+		remote.Close()
 	}
 
 	if result == "kept" {
-		fmt.Println(cyan("  The backend already has a JWT secret; it was left unchanged."))
+		fmt.Println(cli.Cyan("  The backend already has a JWT secret; it was left unchanged."))
 	} else {
-		fmt.Println(green("  ✓ JWT secret set. The backend restarted; users must log in again."))
+		fmt.Println(cli.Green("  ✓ JWT secret set. The backend restarted; users must log in again."))
 	}
 	fmt.Println()
 }

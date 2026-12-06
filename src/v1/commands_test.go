@@ -3,6 +3,8 @@ package main
 import (
 	"errors"
 	"testing"
+
+	"github.com/kate-makarova/cuento-cli/pkg/cli"
 )
 
 func TestParseCommand_Valid(t *testing.T) {
@@ -75,7 +77,7 @@ func TestRunCommand_ExitCodes(t *testing.T) {
 		"dominion":    {},
 		"interrupted": {SetupStep: 4},
 	}}
-	defer func() { nonInteractive = false }()
+	defer func() { cli.NonInteractive = false }()
 
 	tests := []struct {
 		name string
@@ -94,7 +96,7 @@ func TestRunCommand_ExitCodes(t *testing.T) {
 			if got := runCommand(tt.args, app); got != tt.want {
 				t.Errorf("expected exit code %d, got %d", tt.want, got)
 			}
-			if !nonInteractive {
+			if !cli.NonInteractive {
 				t.Error("expected commands to switch prompts off")
 			}
 		})

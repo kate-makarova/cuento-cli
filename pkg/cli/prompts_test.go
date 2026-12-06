@@ -1,4 +1,4 @@
-package main
+package cli
 
 import (
 	"bufio"
@@ -7,15 +7,15 @@ import (
 	"testing"
 )
 
-// These tests swap the package-level reader and nonInteractive flag, so they
+// These tests swap the package-level reader and NonInteractive flag, so they
 // must not run in parallel.
 
 func withInput(t *testing.T, input string, nonInteractiveMode bool) {
 	t.Helper()
-	oldReader, oldMode := reader, nonInteractive
+	oldReader, oldMode := reader, NonInteractive
 	reader = bufio.NewReader(strings.NewReader(input))
-	nonInteractive = nonInteractiveMode
-	t.Cleanup(func() { reader, nonInteractive = oldReader, oldMode })
+	NonInteractive = nonInteractiveMode
+	t.Cleanup(func() { reader, NonInteractive = oldReader, oldMode })
 }
 
 func TestReadLine(t *testing.T) {
@@ -29,7 +29,7 @@ func TestReadLine(t *testing.T) {
 		{"answer is trimmed", "  dominion  \n", "dominion", nil},
 		{"empty answer is not an error", "\n", "", nil},
 		{"last line without newline", "y", "y", nil},
-		{"closed input", "", "", errInputClosed},
+		{"closed input", "", "", ErrInputClosed},
 	}
 
 	for _, tt := range tests {
@@ -51,18 +51,18 @@ func TestReadLine_ClosedAfterAnswers(t *testing.T) {
 	if got, err := readLine(); err != nil || got != "1" {
 		t.Fatalf("expected first answer \"1\", got %q, %v", got, err)
 	}
-	if _, err := readLine(); !errors.Is(err, errInputClosed) {
-		t.Errorf("expected errInputClosed once answers run out, got %v", err)
+	if _, err := readLine(); !errors.Is(err, ErrInputClosed) {
+		t.Errorf("expected ErrInputClosed once answers run out, got %v", err)
 	}
 }
 
 func TestReadLine_NonInteractiveNeverReads(t *testing.T) {
 	withInput(t, "y\n", true)
-	if _, err := readLine(); !errors.Is(err, errNonInteractive) {
-		t.Fatalf("expected errNonInteractive, got %v", err)
+	if _, err := readLine(); !errors.Is(err, ErrNonInteractive) {
+		t.Fatalf("expected ErrNonInteractive, got %v", err)
 	}
 	// The pending answer must still be unread.
-	nonInteractive = false
+	NonInteractive = false
 	if got, _ := readLine(); got != "y" {
 		t.Errorf("expected the input to be left untouched, got %q", got)
 	}

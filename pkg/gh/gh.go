@@ -1,4 +1,4 @@
-package main
+package gh
 
 import (
 	"bytes"
@@ -10,19 +10,21 @@ import (
 	"os/exec"
 	"runtime"
 	"strings"
+
+	"github.com/kate-makarova/cuento-cli/pkg/cli"
 )
 
 // ─── gh tool ──────────────────────────────────────────────────────────────────
 
-func ghInstalled() bool {
+func Installed() bool {
 	_, err := exec.LookPath("gh")
 	return err == nil
 }
 
-func installGh() error {
+func Install() error {
 	switch runtime.GOOS {
 	case "darwin":
-		return runLocal("brew", "install", "gh")
+		return cli.RunLocal("brew", "install", "gh")
 	case "linux":
 		cmd := exec.Command("bash", "-c", `
 curl -fsSL https://cli.github.com/packages/githubcli-archive-keyring.gpg \
@@ -43,7 +45,7 @@ sudo apt-get update && sudo apt-get install -y gh
 	}
 }
 
-func ghAPI(endpoint string, extraArgs ...string) (map[string]any, error) {
+func API(endpoint string, extraArgs ...string) (map[string]any, error) {
 	args := append([]string{"api", endpoint}, extraArgs...)
 	out, err := exec.Command("gh", args...).Output()
 	if err != nil {
@@ -56,11 +58,11 @@ func ghAPI(endpoint string, extraArgs ...string) (map[string]any, error) {
 	return result, nil
 }
 
-func ghFork(upstream, forkName string) error {
-	return runLocal("gh", "repo", "fork", upstream, "--fork-name", forkName, "--clone=false")
+func Fork(upstream, forkName string) error {
+	return cli.RunLocal("gh", "repo", "fork", upstream, "--fork-name", forkName, "--clone=false")
 }
 
-func ghSetSecret(repo, name string, value []byte) error {
+func SetSecret(repo, name string, value []byte) error {
 	cmd := exec.Command("gh", "secret", "set", name, "-R", repo)
 	cmd.Stdin = bytes.NewReader(value)
 	cmd.Stdout = os.Stdout
@@ -68,10 +70,10 @@ func ghSetSecret(repo, name string, value []byte) error {
 	return cmd.Run()
 }
 
-// ghUpdateFile creates or updates a file in a repo on the given branch via the GitHub API.
-func ghUpdateFile(repo, path, branch, commitMsg, content string) error {
+// UpdateFile creates or updates a file in a repo on the given branch via the GitHub API.
+func UpdateFile(repo, path, branch, commitMsg, content string) error {
 	var sha string
-	if data, err := ghAPI(fmt.Sprintf("repos/%s/contents/%s?ref=%s", repo, path, branch)); err == nil {
+	if data, err := API(fmt.Sprintf("repos/%s/contents/%s?ref=%s", repo, path, branch)); err == nil {
 		sha, _ = data["sha"].(string)
 	}
 	encoded := base64.StdEncoding.EncodeToString([]byte(content))
@@ -94,8 +96,8 @@ func ghUpdateFile(repo, path, branch, commitMsg, content string) error {
 	return nil
 }
 
-// ghReadFile fetches a text file from a repo at an optional ref (empty = default branch).
-func ghReadFile(repo, path, ref string) (string, error) {
+// ReadFile fetches a text file from a repo at an optional ref (empty = default branch).
+func ReadFile(repo, path, ref string) (string, error) {
 	endpoint := fmt.Sprintf("repos/%s/contents/%s", repo, path)
 	if ref != "" {
 		endpoint += "?ref=" + ref
@@ -116,33 +118,33 @@ func ghReadFile(repo, path, ref string) (string, error) {
 	return string(decoded), err
 }
 
-func ghGetLatestCommit(repo, branch string) (string, error) {
-	return localOutput("gh", "api",
+func LatestCommit(repo, branch string) (string, error) {
+	return cli.LocalOutput("gh", "api",
 		fmt.Sprintf("repos/%s/git/ref/heads/%s", repo, branch),
 		"--jq", ".object.sha",
 	)
 }
 
-// ghGetMergeBase returns the SHA of the last upstream commit that has been merged into the fork branch.
+// MergeBase returns the SHA of the last upstream commit that has been merged into the fork branch.
 // It uses GitHub's compare API to find the common ancestor between the fork and the upstream.
-func ghGetMergeBase(upstreamRepo, forkRepo, branch string) (string, error) {
+func MergeBase(upstreamRepo, forkRepo, branch string) (string, error) {
 	forkOwner := strings.SplitN(forkRepo, "/", 2)[0]
-	return localOutput("gh", "api",
+	return cli.LocalOutput("gh", "api",
 		fmt.Sprintf("repos/%s/compare/%s:%s...%s", upstreamRepo, forkOwner, branch, branch),
 		"--jq", ".merge_base_commit.sha",
 	)
 }
 
-// ghBranchExists returns true if the branch exists in the repo.
-func ghBranchExists(repo, branch string) bool {
-	_, err := ghGetLatestCommit(repo, branch)
+// BranchExists returns true if the branch exists in the repo.
+func BranchExists(repo, branch string) bool {
+	_, err := LatestCommit(repo, branch)
 	return err == nil
 }
 
-// ghCreateBranch creates branch in repo from the tip of fromBranch.
+// CreateBranch creates branch in repo from the tip of fromBranch.
 // If the branch already exists the error is silently ignored.
-func ghCreateBranch(repo, branch, fromBranch string) error {
-	sha, err := ghGetLatestCommit(repo, fromBranch)
+func CreateBranch(repo, branch, fromBranch string) error {
+	sha, err := LatestCommit(repo, fromBranch)
 	if err != nil {
 		return fmt.Errorf("resolving %s in %s: %w", fromBranch, repo, err)
 	}
@@ -162,19 +164,57 @@ func ghCreateBranch(repo, branch, fromBranch string) error {
 	return nil
 }
 
-// ghDispatchWorkflow starts a workflow_dispatch run of workflow (file name) on ref.
-func ghDispatchWorkflow(repo, workflow, ref string) error {
-	return runLocal("gh", "api",
+// DispatchWorkflow starts a workflow_dispatch run of workflow (file name) on ref.
+func DispatchWorkflow(repo, workflow, ref string) error {
+	return cli.RunLocal("gh", "api",
 		fmt.Sprintf("repos/%s/actions/workflows/%s/dispatches", repo, workflow),
 		"-X", "POST", "-f", "ref="+ref)
 }
 
-// ghMergeUpstream pulls the latest upstream into a fork branch via the API.
-func ghMergeUpstream(fork, branch string) error {
+// MergeUpstream pulls the latest upstream into a fork branch via the API.
+func MergeUpstream(fork, branch string) error {
 	cmd := exec.Command("gh", "api",
 		fmt.Sprintf("repos/%s/merge-upstream", fork),
 		"-X", "POST", "-f", "branch="+branch)
 	cmd.Stdout = io.Discard
 	cmd.Stderr = os.Stderr
 	return cmd.Run()
+}
+
+// UpdateOnBranches updates a file on each branch that exists, skipping missing ones.
+func UpdateOnBranches(repo, path, commitMsg, content string, branches []string) error {
+	for _, branch := range branches {
+		if !BranchExists(repo, branch) {
+			fmt.Printf("   skipping branch %s (not found)\n", branch)
+			continue
+		}
+		if err := UpdateFile(repo, path, branch, commitMsg, content); err != nil {
+			return fmt.Errorf("branch %s: %w", branch, err)
+		}
+	}
+	return nil
+}
+
+// Login checks token against the GitHub API, stores it in gh's credential store and returns the
+// account's login.
+func Login(token string) (string, error) {
+	// Validate the token directly, bypassing any cached gh credentials.
+	cmd := exec.Command("gh", "api", "user", "--jq", ".login")
+	cmd.Env = append(os.Environ(), "GH_TOKEN="+token)
+	out, err := cmd.Output()
+	if err != nil {
+		return "", fmt.Errorf("token validation failed (token may be expired or lack required scopes): %w", err)
+	}
+	user := strings.TrimSpace(string(out))
+	if user == "" {
+		return "", fmt.Errorf("could not resolve GitHub username — check token scopes")
+	}
+	login := exec.Command("gh", "auth", "login", "--with-token")
+	login.Stdin = strings.NewReader(token + "\n")
+	login.Stdout = os.Stdout
+	login.Stderr = os.Stderr
+	if err := login.Run(); err != nil {
+		return "", err
+	}
+	return user, nil
 }

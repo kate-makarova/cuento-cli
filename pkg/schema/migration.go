@@ -1,4 +1,4 @@
-package main
+package schema
 
 import (
 	"fmt"
@@ -18,8 +18,8 @@ var reCreateTable = regexp.MustCompile(
 var reColumnName = regexp.MustCompile("^\\s*`?(\\w+)`?\\s+")
 var rePKCols = regexp.MustCompile(`(?i)primary\s+key\s*\(([^)]+)\)`)
 
-// parseTables returns map[tableName]map[columnName]fullColumnDef.
-func parseTables(sql string) map[string]map[string]string {
+// ParseTables returns map[tableName]map[columnName]fullColumnDef.
+func ParseTables(sql string) map[string]map[string]string {
 	tables := make(map[string]map[string]string)
 	for _, m := range reCreateTable.FindAllStringSubmatch(sql, -1) {
 		name := strings.ToLower(m[1])
@@ -221,27 +221,24 @@ func pkSetsEqual(a, b []string) bool {
 	return true
 }
 
-// MigrationStep holds one forward migration statement and its corresponding
+// Step holds one forward migration statement and its corresponding
 // revert statement (empty string means no revert is needed).
-type MigrationStep struct {
+type Step struct {
 	Forward string
 	Revert  string
 }
 
-// generateMigration compares two SQL schemas and returns an ordered list of
+// GenerateMigration compares two SQL schemas and returns an ordered list of
 // migration steps, each with a forward statement and a revert statement so
 // that any partially-applied migration can be undone.
-func generateMigration(oldSQL, newSQL string) []MigrationStep {
-	oldTables := parseTables(oldSQL)
-	newTables := parseTables(newSQL)
+func GenerateMigration(oldSQL, newSQL string) []Step {
+	oldTables := ParseTables(oldSQL)
+	newTables := ParseTables(newSQL)
 	oldPKs := parseTablePKs(oldSQL)
 	newPKs := parseTablePKs(newSQL)
 
 	// Collect DDL blocks for new tables and sort them by FK dependency order.
-	newTableDDL := map[string]string{}
-	for _, mm := range reCreateTable.FindAllStringSubmatch(newSQL, -1) {
-		newTableDDL[strings.ToLower(mm[1])] = mm[0]
-	}
+	newTableDDL := createTableStatements(newSQL)
 	var newTableNames []string
 	for tableName := range newTables {
 		if _, exists := oldTables[tableName]; !exists {
@@ -250,12 +247,12 @@ func generateMigration(oldSQL, newSQL string) []MigrationStep {
 	}
 	orderedNew := topoSort(newTableNames, newTableDDL)
 
-	var steps []MigrationStep
+	var steps []Step
 
 	for _, tableName := range orderedNew {
 		if ddl, ok := newTableDDL[tableName]; ok {
-			steps = append(steps, MigrationStep{
-				Forward: ddl + ";\n",
+			steps = append(steps, Step{
+				Forward: ddl + "\n",
 				Revert:  fmt.Sprintf("DROP TABLE IF EXISTS `%s`;\n", tableName),
 			})
 		}
@@ -303,7 +300,7 @@ func generateMigration(oldSQL, newSQL string) []MigrationStep {
 			if oldDef, known := oldCols[colName]; !known {
 				fwdOps = append(fwdOps, fmt.Sprintf("ADD COLUMN %s", cleanDef))
 				revOps = append(revOps, fmt.Sprintf("DROP COLUMN `%s`", colName))
-			} else if normalizeColDef(oldDef) != normalizeColDef(colDef) {
+			} else if NormalizeColDef(oldDef) != NormalizeColDef(colDef) {
 				cleanOldDef := strings.Join(strings.Fields(oldDef), " ")
 				fwdOps = append(fwdOps, fmt.Sprintf("MODIFY COLUMN %s", cleanDef))
 				revOps = append(revOps, fmt.Sprintf("MODIFY COLUMN %s", cleanOldDef))
@@ -315,7 +312,7 @@ func generateMigration(oldSQL, newSQL string) []MigrationStep {
 			for i, j := 0, len(revOps)-1; i < j; i, j = i+1, j-1 {
 				revOps[i], revOps[j] = revOps[j], revOps[i]
 			}
-			steps = append(steps, MigrationStep{
+			steps = append(steps, Step{
 				Forward: fmt.Sprintf("ALTER TABLE `%s`\n  %s;\n", tableName, strings.Join(fwdOps, ",\n  ")),
 				Revert:  fmt.Sprintf("ALTER TABLE `%s`\n  %s;\n", tableName, strings.Join(revOps, ",\n  ")),
 			})
@@ -331,7 +328,7 @@ func generateMigration(oldSQL, newSQL string) []MigrationStep {
 	}
 	for _, ins := range extractInserts(newSQL) {
 		if !oldInserts[ins] {
-			steps = append(steps, MigrationStep{
+			steps = append(steps, Step{
 				Forward: ins + "\n",
 				Revert:  "",
 			})

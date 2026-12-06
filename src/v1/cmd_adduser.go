@@ -6,13 +6,16 @@ import (
 	"fmt"
 
 	"golang.org/x/crypto/bcrypt"
+
+	"github.com/kate-makarova/cuento-cli/pkg/cli"
+	"github.com/kate-makarova/cuento-cli/pkg/server"
 )
 
 // ─── ADD USER ─────────────────────────────────────────────────────────────────
 
 func runAddUser(app *AppConfig, projectName string, saved *ProjectConfig) {
 	if saved == nil {
-		fatalExit(red("  ✗ No saved config for project " + projectName))
+		cli.FatalExit(cli.Red("  ✗ No saved config for project " + projectName))
 	}
 
 	cfg := &Config{}
@@ -25,11 +28,11 @@ func runAddUser(app *AppConfig, projectName string, saved *ProjectConfig) {
 	cfg.DBUser = saved.DBUser
 	cfg.DBPass = saved.DBPass
 
-	fmt.Println(bold("New Cuento user"))
+	fmt.Println(cli.Bold("New Cuento user"))
 	fmt.Println()
-	username := promptRequired("Username")
-	password := promptPasswordDefault("Password", "")
-	isAdmin := confirm("Make this user an admin?")
+	username := cli.PromptRequired("Username")
+	password := cli.PromptPasswordDefault("Password", "")
+	isAdmin := cli.Confirm("Make this user an admin?")
 	fmt.Println()
 
 	// SHA-256 first (mirrors the frontend), then bcrypt — same as the backend receives.
@@ -37,26 +40,23 @@ func runAddUser(app *AppConfig, projectName string, saved *ProjectConfig) {
 	sha256Hex := hex.EncodeToString(sha256Hash[:])
 	hashed, err := bcrypt.GenerateFromPassword([]byte(sha256Hex), 14)
 	if err != nil {
-		fatalExit(red("  ✗ Failed to hash password: " + err.Error()))
+		cli.FatalExit(cli.Red("  ✗ Failed to hash password: " + err.Error()))
 	}
 
-	var remote *Remote
+	var remote *server.Remote
 
-	runSteps([]step{
+	cli.RunSteps([]cli.Step{
 		{
-			name: "Connect to server",
-			fn: func() error {
-				client, err := connectSSH(cfg.ServerIP, "22", cfg.SSHUser, cfg.SSHPass)
-				if err != nil {
-					return err
-				}
-				remote = &Remote{client: client, sudoPass: cfg.SudoPass}
-				return nil
+			Name: "Connect to server",
+			Fn: func() error {
+				var err error
+				remote, err = server.Connect(cfg.ServerIP, cfg.SSHUser, cfg.SSHPass, cfg.SudoPass)
+				return err
 			},
 		},
 		{
-			name: "Insert user into database",
-			fn: func() error {
+			Name: "Insert user into database",
+			Fn: func() error {
 				roleInsert := "INSERT INTO user_role (user_id, role_id) SELECT @uid, id FROM roles WHERE name = 'user';\n"
 				if isAdmin {
 					roleInsert += "INSERT INTO user_role (user_id, role_id) SELECT @uid, id FROM roles WHERE name = 'admin';\n"
@@ -70,15 +70,15 @@ func runAddUser(app *AppConfig, projectName string, saved *ProjectConfig) {
 						"UPDATE global_stats SET stat_value = @uid, stat_secondary = '%s' WHERE stat_name = 'last_user';\n",
 					username, string(hashed), username,
 				)
-				return remote.runWithInput(
+				return remote.RunWithInput(
 					fmt.Sprintf(`MYSQL_PWD='%s' mysql -u %s %s`, cfg.DBPass, cfg.DBUser, cfg.DBName), sql)
 			},
 		},
 	}, 0, nil)
 
 	if remote != nil {
-		remote.client.Close()
+		remote.Close()
 	}
 
-	fmt.Printf("\n  User %s created.\n\n", bold(username))
+	fmt.Printf("\n  User %s created.\n\n", cli.Bold(username))
 }
