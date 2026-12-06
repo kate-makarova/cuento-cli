@@ -1,26 +1,18 @@
 package main
 
-import "fmt"
+import (
+	"fmt"
+
+	"github.com/kate-makarova/cuento-cli/pkg/cli"
+	"github.com/kate-makarova/cuento-cli/pkg/gh"
+	"github.com/kate-makarova/cuento-cli/pkg/pipelines"
+)
 
 // ─── RESET PIPELINE ───────────────────────────────────────────────────────────
 
-// ghUpdateOnBranches updates a file on each branch that exists, silently skipping missing ones.
-func ghUpdateOnBranches(repo, path, commitMsg, content string, branches []string) error {
-	for _, branch := range branches {
-		if !ghBranchExists(repo, branch) {
-			fmt.Printf("   skipping branch %s (not found)\n", branch)
-			continue
-		}
-		if err := ghUpdateFile(repo, path, branch, commitMsg, content); err != nil {
-			return fmt.Errorf("branch %s: %w", branch, err)
-		}
-	}
-	return nil
-}
-
 func runDeployMonitorPipeline(app *AppConfig, projectName string, saved *ProjectConfig) {
 	if saved == nil {
-		fatalExit(red("  ✗ No saved config for project " + projectName))
+		cli.FatalExit(cli.Red("  ✗ No saved config for project " + projectName))
 	}
 
 	cfg := &Config{}
@@ -29,21 +21,21 @@ func runDeployMonitorPipeline(app *AppConfig, projectName string, saved *Project
 	cfg.GitHubUser = saved.GitHubUser
 	cfg.FrontendFork = saved.GitHubUser + "/" + projectName + "-frontend"
 
-	runSteps([]step{
+	cli.RunSteps([]cli.Step{
 		{
-			name: "Authenticate with GitHub",
-			fn:   func() error { return authGitHub(cfg) },
+			Name: "Authenticate with GitHub",
+			Fn:   func() error { return authGitHub(cfg) },
 		},
 		{
-			name: "Merge upstream into frontend monitor branch",
-			fn: func() error {
-				return ghMergeUpstream(cfg.FrontendFork, "monitor")
+			Name: "Merge upstream into frontend monitor branch",
+			Fn: func() error {
+				return gh.MergeUpstream(cfg.FrontendFork, "monitor")
 			},
 		},
 		{
-			name: "Trigger frontend monitor deployment",
-			fn: func() error {
-				return ghDispatchWorkflow(cfg.FrontendFork, "monitor.yml", "monitor")
+			Name: "Trigger frontend monitor deployment",
+			Fn: func() error {
+				return gh.DispatchWorkflow(cfg.FrontendFork, "monitor.yml", "monitor")
 			},
 		},
 	}, 0, nil)
@@ -53,29 +45,29 @@ func runDeployMonitorPipeline(app *AppConfig, projectName string, saved *Project
 
 func runResetPipeline(app *AppConfig, projectName string, saved *ProjectConfig) {
 	if saved == nil {
-		fatalExit(red("  ✗ No saved config for project " + projectName))
+		cli.FatalExit(cli.Red("  ✗ No saved config for project " + projectName))
 	}
 
 	cfg := &Config{}
 	cfg.ProjectName = projectName
 	cfg.GitHubToken = saved.GitHubToken
 
-	runSteps([]step{
+	cli.RunSteps([]cli.Step{
 		{
-			name: "Authenticate with GitHub",
-			fn:   func() error { return authGitHub(cfg) },
+			Name: "Authenticate with GitHub",
+			Fn:   func() error { return authGitHub(cfg) },
 		},
 		{
-			name: "Update backend workflow",
-			fn: func() error {
-				return ghUpdateOnBranches(cfg.BackendFork, ".github/workflows/deploy.yml",
+			Name: "Update backend workflow",
+			Fn: func() error {
+				return gh.UpdateOnBranches(cfg.BackendFork, ".github/workflows/deploy.yml",
 					"Reset deployment workflow", backendWorkflow(cfg.ProjectName), []string{"main", "release"})
 			},
 		},
 		{
-			name: "Update frontend workflow",
-			fn: func() error {
-				return ghUpdateOnBranches(cfg.FrontendFork, ".github/workflows/main.yml",
+			Name: "Update frontend workflow",
+			Fn: func() error {
+				return gh.UpdateOnBranches(cfg.FrontendFork, ".github/workflows/main.yml",
 					"Reset deployment workflow", frontendWorkflow(cfg.ProjectName), []string{"main", "release"})
 			},
 		},
@@ -83,78 +75,78 @@ func runResetPipeline(app *AppConfig, projectName string, saved *ProjectConfig) 
 		// branch: older forks have a push-triggered monitor.yml, and any push to the
 		// branch under it deployed the stale monitor build over production.
 		{
-			name: "Update frontend monitor workflow",
-			fn: func() error {
-				return ghUpdateOnBranches(cfg.FrontendFork, ".github/workflows/monitor.yml",
+			Name: "Update frontend monitor workflow",
+			Fn: func() error {
+				return gh.UpdateOnBranches(cfg.FrontendFork, ".github/workflows/monitor.yml",
 					"Reset monitoring deployment workflow", frontendMonitorWorkflow(cfg.ProjectName), []string{"main", "release", "monitor"})
 			},
 		},
 		{
-			name: "Ensure monitor branch exists in frontend fork",
-			fn: func() error {
-				return ghCreateBranch(cfg.FrontendFork, "monitor", "main")
+			Name: "Ensure monitor branch exists in frontend fork",
+			Fn: func() error {
+				return gh.CreateBranch(cfg.FrontendFork, "monitor", "main")
 			},
 		},
 		{
-			name: "Sync monitor branch with upstream",
-			fn: func() error {
-				return ghMergeUpstream(cfg.FrontendFork, "monitor")
+			Name: "Sync monitor branch with upstream",
+			Fn: func() error {
+				return gh.MergeUpstream(cfg.FrontendFork, "monitor")
 			},
 		},
 		{
-			name: "Disable dev pipelines in forks",
-			fn: func() error {
-				if err := ghUpdateOnBranches(cfg.BackendFork, ".github/workflows/deploy-dev.yml",
+			Name: "Disable dev pipelines in forks",
+			Fn: func() error {
+				if err := gh.UpdateOnBranches(cfg.BackendFork, ".github/workflows/deploy-dev.yml",
 					"Disable dev pipeline in fork", devWorkflowDisabled, []string{"main"}); err != nil {
 					return fmt.Errorf("backend: %w", err)
 				}
-				return ghUpdateOnBranches(cfg.FrontendFork, ".github/workflows/deploy-dev.yml",
+				return gh.UpdateOnBranches(cfg.FrontendFork, ".github/workflows/deploy-dev.yml",
 					"Disable dev pipeline in fork", devWorkflowDisabled, []string{"main"})
 			},
 		},
 		{
-			name: "Update Sonic workflow",
-			fn: func() error {
-				if err := ghUpdateOnBranches(cfg.BackendFork, ".github/workflows/sonic.yml",
-					"Reset Sonic install workflow", sonicWorkflow, []string{"main", "release"}); err != nil {
+			Name: "Update Sonic workflow",
+			Fn: func() error {
+				if err := gh.UpdateOnBranches(cfg.BackendFork, ".github/workflows/sonic.yml",
+					"Reset Sonic install workflow", pipelines.SonicWorkflow, []string{"main", "release"}); err != nil {
 					return fmt.Errorf("sonic workflow: %w", err)
 				}
-				if err := ghUpdateOnBranches(cfg.BackendFork, ".github/sonic/sonic.cfg",
-					"Reset Sonic config", sonicCfgFile, []string{"main", "release"}); err != nil {
+				if err := gh.UpdateOnBranches(cfg.BackendFork, ".github/sonic/sonic.cfg",
+					"Reset Sonic config", pipelines.SonicCfg, []string{"main", "release"}); err != nil {
 					return fmt.Errorf("sonic config: %w", err)
 				}
-				return ghUpdateOnBranches(cfg.BackendFork, ".github/sonic/sonic.service",
-					"Reset Sonic service file", sonicServiceFile, []string{"main", "release"})
+				return gh.UpdateOnBranches(cfg.BackendFork, ".github/sonic/sonic.service",
+					"Reset Sonic service file", pipelines.SonicService, []string{"main", "release"})
 			},
 		},
 		{
-			name: "Update Qdrant workflow",
-			fn: func() error {
-				if err := ghUpdateOnBranches(cfg.BackendFork, ".github/workflows/qdrant.yml",
-					"Reset Qdrant install workflow", qdrantWorkflow, []string{"main", "release"}); err != nil {
+			Name: "Update Qdrant workflow",
+			Fn: func() error {
+				if err := gh.UpdateOnBranches(cfg.BackendFork, ".github/workflows/qdrant.yml",
+					"Reset Qdrant install workflow", pipelines.QdrantWorkflow, []string{"main", "release"}); err != nil {
 					return fmt.Errorf("qdrant workflow: %w", err)
 				}
-				return ghUpdateOnBranches(cfg.BackendFork, ".github/qdrant/qdrant.service",
-					"Reset Qdrant service file", qdrantServiceFile, []string{"main", "release"})
+				return gh.UpdateOnBranches(cfg.BackendFork, ".github/qdrant/qdrant.service",
+					"Reset Qdrant service file", pipelines.QdrantService, []string{"main", "release"})
 			},
 		},
 		{
-			name: "Update nginx image hosting workflow",
-			fn: func() error {
-				if err := ghUpdateOnBranches(cfg.BackendFork, ".github/workflows/nginx-image-hosting.yml",
-					"Reset nginx image hosting workflow", nginxImageHostingWorkflow, []string{"main", "release"}); err != nil {
+			Name: "Update nginx image hosting workflow",
+			Fn: func() error {
+				if err := gh.UpdateOnBranches(cfg.BackendFork, ".github/workflows/nginx-image-hosting.yml",
+					"Reset nginx image hosting workflow", pipelines.NginxWorkflow, []string{"main", "release"}); err != nil {
 					return fmt.Errorf("nginx-image-hosting workflow: %w", err)
 				}
-				if err := ghUpdateOnBranches(cfg.BackendFork, ".github/nginx-image-hosting/nginx.conf",
-					"Reset nginx image hosting main config", nginxMainConf, []string{"main", "release"}); err != nil {
+				if err := gh.UpdateOnBranches(cfg.BackendFork, ".github/nginx-image-hosting/nginx.conf",
+					"Reset nginx image hosting main config", pipelines.NginxMainConf, []string{"main", "release"}); err != nil {
 					return fmt.Errorf("nginx-image-hosting config: %w", err)
 				}
-				if err := ghUpdateOnBranches(cfg.BackendFork, ".github/nginx-image-hosting/image-hosting.conf",
-					"Reset nginx image hosting site config", nginxSiteConf, []string{"main", "release"}); err != nil {
+				if err := gh.UpdateOnBranches(cfg.BackendFork, ".github/nginx-image-hosting/image-hosting.conf",
+					"Reset nginx image hosting site config", pipelines.NginxSiteConf, []string{"main", "release"}); err != nil {
 					return fmt.Errorf("nginx-image-hosting site config: %w", err)
 				}
-				return ghUpdateOnBranches(cfg.BackendFork, ".github/nginx-image-hosting/nginx-image-hosting.service",
-					"Reset nginx image hosting service file", nginxServiceFile, []string{"main", "release"})
+				return gh.UpdateOnBranches(cfg.BackendFork, ".github/nginx-image-hosting/nginx-image-hosting.service",
+					"Reset nginx image hosting service file", pipelines.NginxServiceFile, []string{"main", "release"})
 			},
 		},
 	}, 0, nil)

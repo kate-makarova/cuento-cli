@@ -5,36 +5,36 @@ import (
 	"os"
 	"path/filepath"
 	"time"
+
+	"github.com/kate-makarova/cuento-cli/pkg/cli"
+	"github.com/kate-makarova/cuento-cli/pkg/server"
 )
 
 // ─── DATABASE BACKUP ──────────────────────────────────────────────────────────
 
 func runDatabaseBackup(app *AppConfig, projectName string, saved *ProjectConfig) {
 	if saved == nil {
-		fatalExit(red("  ✗ No saved config for project " + projectName))
+		cli.FatalExit(cli.Red("  ✗ No saved config for project " + projectName))
 	}
 
 	filename := fmt.Sprintf("%s-backup-%s.sql", projectName, time.Now().Format("2006-01-02-15-04-05"))
 	var dump string
-	var remote *Remote
+	var remote *server.Remote
 
-	runSteps([]step{
+	cli.RunSteps([]cli.Step{
 		{
-			name: "Connect to server",
-			fn: func() error {
-				client, err := connectSSH(saved.ServerIP, "22", saved.SSHUser, saved.SSHPass)
-				if err != nil {
-					return err
-				}
-				remote = &Remote{client: client, sudoPass: saved.SudoPass}
-				return nil
+			Name: "Connect to server",
+			Fn: func() error {
+				var err error
+				remote, err = server.Connect(saved.ServerIP, saved.SSHUser, saved.SSHPass, saved.SudoPass)
+				return err
 			},
 		},
 		{
-			name: "Run mysqldump",
-			fn: func() error {
+			Name: "Run mysqldump",
+			Fn: func() error {
 				var err error
-				dump, err = remote.runWithOutput(
+				dump, err = remote.RunWithOutput(
 					fmt.Sprintf(`MYSQL_PWD='%s' mysqldump -u %s %s`, saved.DBPass, saved.DBUser, saved.DBName),
 					"",
 				)
@@ -42,8 +42,8 @@ func runDatabaseBackup(app *AppConfig, projectName string, saved *ProjectConfig)
 			},
 		},
 		{
-			name: "Save backup locally",
-			fn: func() error {
+			Name: "Save backup locally",
+			Fn: func() error {
 				if err := os.WriteFile(filename, []byte(dump), 0600); err != nil {
 					return err
 				}
@@ -55,7 +55,7 @@ func runDatabaseBackup(app *AppConfig, projectName string, saved *ProjectConfig)
 	}, 0, nil)
 
 	if remote != nil {
-		remote.client.Close()
+		remote.Close()
 	}
 
 	fmt.Println()

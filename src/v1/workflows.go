@@ -35,27 +35,3 @@ func frontendWorkflow(projectName string) string {
 func frontendMonitorWorkflow(projectName string) string {
 	return mustReadPipelineTemplate("pipelines/frontend/monitor.yml", projectName)
 }
-
-// ─── Sonic workflow ───────────────────────────────────────────────────────────
-
-var (
-	sonicWorkflow    = mustReadPipeline("pipelines/sonic/install.yml")
-	sonicCfgFile     = mustReadPipeline("pipelines/sonic/sonic.cfg")
-	sonicServiceFile = mustReadPipeline("pipelines/sonic/sonic.service")
-)
-
-// ─── Qdrant workflow ──────────────────────────────────────────────────────────
-
-var (
-	qdrantWorkflow    = mustReadPipeline("pipelines/qdrant/install.yml")
-	qdrantServiceFile = mustReadPipeline("pipelines/qdrant/qdrant.service")
-)
-
-// ─── Nginx image hosting workflow ─────────────────────────────────────────────
-
-var (
-	nginxImageHostingWorkflow = mustReadPipeline("pipelines/nginx-image-hosting/install.yml")
-	nginxMainConf             = mustReadPipeline("pipelines/nginx-image-hosting/nginx.conf")
-	nginxSiteConf             = mustReadPipeline("pipelines/nginx-image-hosting/image-hosting.conf")
-	nginxServiceFile          = mustReadPipeline("pipelines/nginx-image-hosting/nginx-image-hosting.service")
-)

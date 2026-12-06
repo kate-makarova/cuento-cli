@@ -1,4 +1,4 @@
-package main
+package server
 
 import (
 	"bytes"
@@ -15,21 +15,30 @@ import (
 
 // ─── SSH remote execution ─────────────────────────────────────────────────────
 
+// Remote runs commands on a server over SSH.
 type Remote struct {
 	client   *ssh.Client
 	sudoPass string
 }
 
-func connectSSH(host, port, user, pass string) (*ssh.Client, error) {
+// Connect opens an SSH session to host:22 with password auth. sudoPass is fed to scripts that use sudo.
+func Connect(host, user, pass, sudoPass string) (*Remote, error) {
 	cfg := &ssh.ClientConfig{
 		User:            user,
 		Auth:            []ssh.AuthMethod{ssh.Password(pass)},
 		HostKeyCallback: ssh.InsecureIgnoreHostKey(), //nolint:gosec
 	}
-	return ssh.Dial("tcp", net.JoinHostPort(host, port), cfg)
+	client, err := ssh.Dial("tcp", net.JoinHostPort(host, "22"), cfg)
+	if err != nil {
+		return nil, err
+	}
+	return &Remote{client: client, sudoPass: sudoPass}, nil
 }
 
-func (r *Remote) run(script string) error {
+// Close ends the SSH connection.
+func (r *Remote) Close() error { return r.client.Close() }
+
+func (r *Remote) Run(script string) error {
 	sess, err := r.client.NewSession()
 	if err != nil {
 		return err
@@ -44,7 +53,7 @@ func (r *Remote) run(script string) error {
 	return sess.Run(script)
 }
 
-func (r *Remote) runWithInput(script, stdin string) error {
+func (r *Remote) RunWithInput(script, stdin string) error {
 	sess, err := r.client.NewSession()
 	if err != nil {
 		return err
@@ -61,7 +70,7 @@ func (r *Remote) runWithInput(script, stdin string) error {
 	return sess.Run(script)
 }
 
-func (r *Remote) runWithOutput(script, stdin string) (string, error) {
+func (r *Remote) RunWithOutput(script, stdin string) (string, error) {
 	sess, err := r.client.NewSession()
 	if err != nil {
 		return "", err
@@ -86,7 +95,7 @@ func (r *Remote) runWithOutput(script, stdin string) (string, error) {
 	return out.String(), nil
 }
 
-func (r *Remote) writeFile(content, remotePath string) error {
+func (r *Remote) WriteFile(content, remotePath string) error {
 	// Step 1: write content to a temp file without sudo (no password mixing).
 	tmp := "/tmp/cuento_write_tmp"
 	sess, err := r.client.NewSession()
@@ -103,12 +112,13 @@ func (r *Remote) writeFile(content, remotePath string) error {
 	sess.Close()
 
 	// Step 2: move into place with sudo (stdin carries only the password).
-	return r.run(fmt.Sprintf("sudo mv %s %s", tmp, remotePath))
+	return r.Run(fmt.Sprintf("sudo mv %s %s", tmp, remotePath))
 }
 
 // ─── Key generation ───────────────────────────────────────────────────────────
 
-func generateSSHKeyPair() (privPEM []byte, pubAuthorizedKey []byte, err error) {
+// GenerateSSHKeyPair returns a new ed25519 key as OpenSSH PEM and as an authorized_keys line.
+func GenerateSSHKeyPair() (privPEM []byte, pubAuthorizedKey []byte, err error) {
 	pub, priv, err := ed25519.GenerateKey(rand.Reader)
 	if err != nil {
 		return nil, nil, err

@@ -4,6 +4,10 @@ import (
 	"encoding/csv"
 	"fmt"
 	"strings"
+
+	"github.com/kate-makarova/cuento-cli/pkg/cli"
+	"github.com/kate-makarova/cuento-cli/pkg/gh"
+	"github.com/kate-makarova/cuento-cli/pkg/server"
 )
 
 // ─── IMPORT PERMISSIONS ───────────────────────────────────────────────────────
@@ -12,7 +16,7 @@ const permissionsFile = "src/Install/permissions.csv"
 
 func runImportPermissions(app *AppConfig, projectName string, saved *ProjectConfig) {
 	if saved == nil {
-		fatalExit(red("  ✗ No saved config for project " + projectName))
+		cli.FatalExit(cli.Red("  ✗ No saved config for project " + projectName))
 	}
 
 	cfg := &Config{}
@@ -27,14 +31,14 @@ func runImportPermissions(app *AppConfig, projectName string, saved *ProjectConf
 
 	var sql string
 	var recordCount int
-	var remote *Remote
+	var remote *server.Remote
 
-	runSteps([]step{
+	cli.RunSteps([]cli.Step{
 		{
-			name: "Fetch permissions from GitHub",
-			fn: func() error {
+			Name: "Fetch permissions from GitHub",
+			Fn: func() error {
 				fmt.Println("   Fetching permissions.csv from GitHub...")
-				content, err := ghReadFile(upstreamBackend, permissionsFile, trackBranch)
+				content, err := gh.ReadFile(upstreamBackend, permissionsFile, trackBranch)
 				if err != nil {
 					return err
 				}
@@ -57,21 +61,18 @@ func runImportPermissions(app *AppConfig, projectName string, saved *ProjectConf
 			},
 		},
 		{
-			name: "Connect to server",
-			fn: func() error {
-				client, err := connectSSH(cfg.ServerIP, "22", cfg.SSHUser, cfg.SSHPass)
-				if err != nil {
-					return err
-				}
-				remote = &Remote{client: client, sudoPass: cfg.SudoPass}
-				return nil
+			Name: "Connect to server",
+			Fn: func() error {
+				var err error
+				remote, err = server.Connect(cfg.ServerIP, cfg.SSHUser, cfg.SSHPass, cfg.SudoPass)
+				return err
 			},
 		},
 		{
-			name: "Import permissions",
-			fn: func() error {
+			Name: "Import permissions",
+			Fn: func() error {
 				fmt.Printf("   Inserting %d permissions into %s...\n", recordCount, cfg.DBName)
-				return remote.runWithInput(
+				return remote.RunWithInput(
 					fmt.Sprintf(`MYSQL_PWD='%s' mysql -u %s %s`, cfg.DBPass, cfg.DBUser, cfg.DBName),
 					sql,
 				)
@@ -80,7 +81,7 @@ func runImportPermissions(app *AppConfig, projectName string, saved *ProjectConf
 	}, 0, nil)
 
 	if remote != nil {
-		remote.client.Close()
+		remote.Close()
 	}
 	fmt.Println()
 }

@@ -1,4 +1,4 @@
-package main
+package cli
 
 import (
 	"bufio"
@@ -15,18 +15,18 @@ import (
 
 var reader = bufio.NewReader(os.Stdin)
 
-// nonInteractive is set when the CLI runs a command from its arguments. Commands
+// NonInteractive is set when the CLI runs a command from its arguments. Commands
 // must never wait for input, so any prompt reached in that mode is an error.
-var nonInteractive bool
+var NonInteractive bool
 
 var (
-	errNonInteractive = errors.New("input required, but the CLI is running a command non-interactively")
-	errInputClosed    = errors.New("input closed before an answer was given")
+	ErrNonInteractive = errors.New("input required, but the CLI is running a command non-interactively")
+	ErrInputClosed    = errors.New("input closed before an answer was given")
 )
 
 func checkInteractive() error {
-	if nonInteractive {
-		return errNonInteractive
+	if NonInteractive {
+		return ErrNonInteractive
 	}
 	return nil
 }
@@ -40,7 +40,7 @@ func readLine() (string, error) {
 	}
 	line, err := reader.ReadString('\n')
 	if err != nil && line == "" {
-		return "", errInputClosed
+		return "", ErrInputClosed
 	}
 	return strings.TrimSpace(line), nil
 }
@@ -48,20 +48,20 @@ func readLine() (string, error) {
 func mustReadLine() string {
 	line, err := readLine()
 	if err != nil {
-		fatalExit(red("  ✗ " + err.Error()))
+		FatalExit(Red("  ✗ " + err.Error()))
 	}
 	return line
 }
 
 func mustBeInteractive() {
 	if err := checkInteractive(); err != nil {
-		fatalExit(red("  ✗ " + err.Error()))
+		FatalExit(Red("  ✗ " + err.Error()))
 	}
 }
 
-func promptDefault(q, def string) string {
+func PromptDefault(q, def string) string {
 	mustBeInteractive()
-	fmt.Printf("%s%s [%s]: ", cyan("? "), q, yellow(def))
+	fmt.Printf("%s%s [%s]: ", Cyan("? "), q, Yellow(def))
 	line := mustReadLine()
 	if line == "" {
 		return def
@@ -69,43 +69,43 @@ func promptDefault(q, def string) string {
 	return line
 }
 
-func promptRequired(q string) string {
+func PromptRequired(q string) string {
 	mustBeInteractive()
 	for {
-		fmt.Print(cyan("? ") + q + ": ")
+		fmt.Print(Cyan("? ") + q + ": ")
 		line := mustReadLine()
 		if line != "" {
 			return line
 		}
-		fmt.Println(yellow("  This field is required."))
+		fmt.Println(Yellow("  This field is required."))
 	}
 }
 
-func promptPassword(q string) string {
+func PromptPassword(q string) string {
 	mustBeInteractive()
 	// term.ReadPassword uses raw console mode which is unreliable on old Windows
 	// (8.1 and earlier). Fall back to plain input on Windows; the token is not
 	// echoed on Unix-like systems but will be visible on legacy Windows consoles.
 	if runtime.GOOS != "windows" && term.IsTerminal(int(os.Stdin.Fd())) {
-		fmt.Print(cyan("? ") + q + ": ")
+		fmt.Print(Cyan("? ") + q + ": ")
 		b, err := term.ReadPassword(int(os.Stdin.Fd()))
 		fmt.Println()
 		if err == nil {
 			return string(b)
 		}
 	}
-	fmt.Print(cyan("? ") + q + " (input visible): ")
+	fmt.Print(Cyan("? ") + q + " (input visible): ")
 	return mustReadLine()
 }
 
-func promptPasswordDefault(q, saved string) string {
+func PromptPasswordDefault(q, saved string) string {
 	mustBeInteractive()
 	hint := ""
 	if saved != "" {
 		hint = " [saved, Enter to keep]"
 	}
 	if runtime.GOOS != "windows" && term.IsTerminal(int(os.Stdin.Fd())) {
-		fmt.Print(cyan("? ") + q + hint + ": ")
+		fmt.Print(Cyan("? ") + q + hint + ": ")
 		b, err := term.ReadPassword(int(os.Stdin.Fd()))
 		fmt.Println()
 		if err == nil {
@@ -115,7 +115,7 @@ func promptPasswordDefault(q, saved string) string {
 			return string(b)
 		}
 	}
-	fmt.Print(cyan("? ") + q + hint + " (input visible): ")
+	fmt.Print(Cyan("? ") + q + hint + " (input visible): ")
 	val := mustReadLine()
 	if val == "" {
 		return saved
@@ -123,8 +123,8 @@ func promptPasswordDefault(q, saved string) string {
 	return val
 }
 
-func confirm(q string) bool {
+func Confirm(q string) bool {
 	mustBeInteractive()
-	fmt.Print(cyan("? ") + q + " [y/N]: ")
+	fmt.Print(Cyan("? ") + q + " [y/N]: ")
 	return strings.EqualFold(mustReadLine(), "y")
 }

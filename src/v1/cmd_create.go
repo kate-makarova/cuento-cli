@@ -3,6 +3,11 @@ package main
 import (
 	"fmt"
 	"strings"
+
+	"github.com/kate-makarova/cuento-cli/pkg/cli"
+	"github.com/kate-makarova/cuento-cli/pkg/gh"
+	"github.com/kate-makarova/cuento-cli/pkg/pipelines"
+	"github.com/kate-makarova/cuento-cli/pkg/server"
 )
 
 // ─── CREATE ───────────────────────────────────────────────────────────────────
@@ -17,15 +22,15 @@ func runCreate(app *AppConfig, resumeFrom int, resumeCfg *Config) {
 		*cfg = *resumeCfg
 		fmt.Printf("  Resuming setup from step %d...\n\n", resumeFrom)
 	} else {
-		cfg.ProjectName = promptDefault("Project name", "cuento")
+		cfg.ProjectName = cli.PromptDefault("Project name", "cuento")
 		fmt.Println()
 		saved := app.Projects[cfg.ProjectName]
 
 		if saved != nil && saved.SetupStep == -1 {
-			fmt.Println(yellow("  ⚠  This project was already set up successfully."))
-			fmt.Println(yellow("     All steps have been completed. Running setup again will re-execute everything."))
+			fmt.Println(cli.Yellow("  ⚠  This project was already set up successfully."))
+			fmt.Println(cli.Yellow("     All steps have been completed. Running setup again will re-execute everything."))
 			fmt.Println()
-			if !confirm("Proceed anyway?") {
+			if !cli.Confirm("Proceed anyway?") {
 				return
 			}
 			fmt.Println()
@@ -38,17 +43,17 @@ func runCreate(app *AppConfig, resumeFrom int, resumeCfg *Config) {
 		if saved != nil {
 			savedDomain = saved.Domain
 		}
-		cfg.Domain = promptDefault("Domain name (e.g. example.com)", savedDomain)
+		cfg.Domain = cli.PromptDefault("Domain name (e.g. example.com)", savedDomain)
 		fmt.Println()
 		collectDatabase(cfg, saved)
 
 		fmt.Print("  Generating SSH key pair... ")
 		var err error
-		cfg.SSHPrivateKey, cfg.SSHPublicKey, err = generateSSHKeyPair()
+		cfg.SSHPrivateKey, cfg.SSHPublicKey, err = server.GenerateSSHKeyPair()
 		if err != nil {
-			fatalExit(red("failed: " + err.Error()))
+			cli.FatalExit(cli.Red("failed: " + err.Error()))
 		}
-		fmt.Println(green("done"))
+		fmt.Println(cli.Green("done"))
 		fmt.Println()
 
 		// Persist inputs and mark setup as started (step 1 = next to run).
@@ -57,126 +62,126 @@ func runCreate(app *AppConfig, resumeFrom int, resumeCfg *Config) {
 		updateSetupStep(cfg.ProjectName, 1)
 	}
 
-	var remote *Remote
+	var remote *server.Remote
 
-	runSteps([]step{
+	cli.RunSteps([]cli.Step{
 		{
-			name: "Ensure GitHub CLI is installed",
-			fn: func() error {
-				if ghInstalled() {
-					v, _ := localOutput("gh", "--version")
+			Name: "Ensure GitHub CLI is installed",
+			Fn: func() error {
+				if gh.Installed() {
+					v, _ := cli.LocalOutput("gh", "--version")
 					fmt.Printf("   already installed: %s\n", strings.SplitN(v, "\n", 2)[0])
 					return nil
 				}
-				return installGh()
+				return gh.Install()
 			},
 		},
 		{
-			name: "Authenticate with GitHub",
-			fn:   func() error { return authGitHub(cfg) },
+			Name: "Authenticate with GitHub",
+			Fn:   func() error { return authGitHub(cfg) },
 		},
 		{
-			name: "Fork backend repository",
-			fn: func() error {
+			Name: "Fork backend repository",
+			Fn: func() error {
 				fmt.Printf("   %s → %s\n", upstreamBackend, cfg.BackendFork)
-				return ghFork(upstreamBackend, cfg.ProjectName+"-backend")
+				return gh.Fork(upstreamBackend, cfg.ProjectName+"-backend")
 			},
 		},
 		{
-			name: "Fork frontend repository",
-			fn: func() error {
+			Name: "Fork frontend repository",
+			Fn: func() error {
 				fmt.Printf("   %s → %s\n", upstreamFrontend, cfg.FrontendFork)
-				return ghFork(upstreamFrontend, cfg.ProjectName+"-frontend")
+				return gh.Fork(upstreamFrontend, cfg.ProjectName+"-frontend")
 			},
 		},
 		{
-			name: "Update workflows in forks",
-			fn: func() error {
-				if err := ghUpdateFile(cfg.BackendFork, ".github/workflows/deploy.yml",
+			Name: "Update workflows in forks",
+			Fn: func() error {
+				if err := gh.UpdateFile(cfg.BackendFork, ".github/workflows/deploy.yml",
 					"main", "Configure workflow for release branch", backendWorkflow(cfg.ProjectName)); err != nil {
 					return fmt.Errorf("backend: %w", err)
 				}
-				if err := ghUpdateFile(cfg.FrontendFork, ".github/workflows/main.yml",
+				if err := gh.UpdateFile(cfg.FrontendFork, ".github/workflows/main.yml",
 					"main", "Configure workflow for release branch", frontendWorkflow(cfg.ProjectName)); err != nil {
 					return fmt.Errorf("frontend: %w", err)
 				}
 				// Disable the upstream dev pipelines so writes to main don't trigger dev deploys.
-				if err := ghUpdateFile(cfg.BackendFork, ".github/workflows/deploy-dev.yml",
+				if err := gh.UpdateFile(cfg.BackendFork, ".github/workflows/deploy-dev.yml",
 					"main", "Disable dev pipeline in fork", devWorkflowDisabled); err != nil {
 					return fmt.Errorf("backend dev pipeline: %w", err)
 				}
-				if err := ghUpdateFile(cfg.FrontendFork, ".github/workflows/deploy-dev.yml",
+				if err := gh.UpdateFile(cfg.FrontendFork, ".github/workflows/deploy-dev.yml",
 					"main", "Disable dev pipeline in fork", devWorkflowDisabled); err != nil {
 					return fmt.Errorf("frontend dev pipeline: %w", err)
 				}
-				if err := ghUpdateFile(cfg.BackendFork, ".github/workflows/sonic.yml",
-					"main", "Add Sonic install workflow", sonicWorkflow); err != nil {
+				if err := gh.UpdateFile(cfg.BackendFork, ".github/workflows/sonic.yml",
+					"main", "Add Sonic install workflow", pipelines.SonicWorkflow); err != nil {
 					return fmt.Errorf("sonic workflow: %w", err)
 				}
-				if err := ghUpdateFile(cfg.BackendFork, ".github/sonic/sonic.cfg",
-					"main", "Add Sonic config", sonicCfgFile); err != nil {
+				if err := gh.UpdateFile(cfg.BackendFork, ".github/sonic/sonic.cfg",
+					"main", "Add Sonic config", pipelines.SonicCfg); err != nil {
 					return fmt.Errorf("sonic config: %w", err)
 				}
-				if err := ghUpdateFile(cfg.BackendFork, ".github/sonic/sonic.service",
-					"main", "Add Sonic service file", sonicServiceFile); err != nil {
+				if err := gh.UpdateFile(cfg.BackendFork, ".github/sonic/sonic.service",
+					"main", "Add Sonic service file", pipelines.SonicService); err != nil {
 					return fmt.Errorf("sonic service: %w", err)
 				}
-				if err := ghUpdateFile(cfg.BackendFork, ".github/workflows/qdrant.yml",
-					"main", "Add Qdrant install workflow", qdrantWorkflow); err != nil {
+				if err := gh.UpdateFile(cfg.BackendFork, ".github/workflows/qdrant.yml",
+					"main", "Add Qdrant install workflow", pipelines.QdrantWorkflow); err != nil {
 					return fmt.Errorf("qdrant workflow: %w", err)
 				}
-				if err := ghUpdateFile(cfg.BackendFork, ".github/qdrant/qdrant.service",
-					"main", "Add Qdrant service file", qdrantServiceFile); err != nil {
+				if err := gh.UpdateFile(cfg.BackendFork, ".github/qdrant/qdrant.service",
+					"main", "Add Qdrant service file", pipelines.QdrantService); err != nil {
 					return fmt.Errorf("qdrant service: %w", err)
 				}
-				if err := ghUpdateFile(cfg.BackendFork, ".github/workflows/nginx-image-hosting.yml",
-					"main", "Add nginx image hosting workflow", nginxImageHostingWorkflow); err != nil {
+				if err := gh.UpdateFile(cfg.BackendFork, ".github/workflows/nginx-image-hosting.yml",
+					"main", "Add nginx image hosting workflow", pipelines.NginxWorkflow); err != nil {
 					return fmt.Errorf("nginx-image-hosting workflow: %w", err)
 				}
-				if err := ghUpdateFile(cfg.BackendFork, ".github/nginx-image-hosting/nginx.conf",
-					"main", "Add nginx image hosting main config", nginxMainConf); err != nil {
+				if err := gh.UpdateFile(cfg.BackendFork, ".github/nginx-image-hosting/nginx.conf",
+					"main", "Add nginx image hosting main config", pipelines.NginxMainConf); err != nil {
 					return fmt.Errorf("nginx-image-hosting config: %w", err)
 				}
-				if err := ghUpdateFile(cfg.BackendFork, ".github/nginx-image-hosting/image-hosting.conf",
-					"main", "Add nginx image hosting site config", nginxSiteConf); err != nil {
+				if err := gh.UpdateFile(cfg.BackendFork, ".github/nginx-image-hosting/image-hosting.conf",
+					"main", "Add nginx image hosting site config", pipelines.NginxSiteConf); err != nil {
 					return fmt.Errorf("nginx-image-hosting site config: %w", err)
 				}
-				return ghUpdateFile(cfg.BackendFork, ".github/nginx-image-hosting/nginx-image-hosting.service",
-					"main", "Add nginx image hosting service file", nginxServiceFile)
+				return gh.UpdateFile(cfg.BackendFork, ".github/nginx-image-hosting/nginx-image-hosting.service",
+					"main", "Add nginx image hosting service file", pipelines.NginxServiceFile)
 			},
 		},
 		{
-			name: "Create release and monitor branches in forks",
-			fn: func() error {
+			Name: "Create release and monitor branches in forks",
+			Fn: func() error {
 				for _, fork := range []string{cfg.BackendFork, cfg.FrontendFork} {
 					fmt.Printf("   %s → release\n", fork)
-					if err := ghCreateBranch(fork, trackBranch, "main"); err != nil {
+					if err := gh.CreateBranch(fork, trackBranch, "main"); err != nil {
 						return err
 					}
 				}
 				fmt.Printf("   %s → monitor\n", cfg.FrontendFork)
-				if err := ghCreateBranch(cfg.FrontendFork, "monitor", "main"); err != nil {
+				if err := gh.CreateBranch(cfg.FrontendFork, "monitor", "main"); err != nil {
 					return err
 				}
-				if err := ghMergeUpstream(cfg.FrontendFork, "monitor"); err != nil {
+				if err := gh.MergeUpstream(cfg.FrontendFork, "monitor"); err != nil {
 					return err
 				}
-				if err := ghUpdateFile(cfg.FrontendFork, ".github/workflows/monitor.yml",
+				if err := gh.UpdateFile(cfg.FrontendFork, ".github/workflows/monitor.yml",
 					"main", "Add monitor deployment workflow", frontendMonitorWorkflow(cfg.ProjectName)); err != nil {
 					return err
 				}
-				return ghUpdateFile(cfg.FrontendFork, ".github/workflows/monitor.yml",
+				return gh.UpdateFile(cfg.FrontendFork, ".github/workflows/monitor.yml",
 					"monitor", "Add monitor deployment workflow", frontendMonitorWorkflow(cfg.ProjectName))
 			},
 		},
 		{
-			name: "Set GitHub Actions secrets",
-			fn: func() error {
+			Name: "Set GitHub Actions secrets",
+			Fn: func() error {
 				for _, repo := range []string{cfg.BackendFork, cfg.FrontendFork} {
-					if err := ghSetSecret(repo, "DROPLET_IP", []byte(cfg.ServerIP)); err != nil {
+					if err := gh.SetSecret(repo, "DROPLET_IP", []byte(cfg.ServerIP)); err != nil {
 						return fmt.Errorf("%s DROPLET_IP: %w", repo, err)
 					}
-					if err := ghSetSecret(repo, "SSH_PRIVATE_KEY", cfg.SSHPrivateKey); err != nil {
+					if err := gh.SetSecret(repo, "SSH_PRIVATE_KEY", cfg.SSHPrivateKey); err != nil {
 						return fmt.Errorf("%s SSH_PRIVATE_KEY: %w", repo, err)
 					}
 				}
@@ -184,130 +189,127 @@ func runCreate(app *AppConfig, resumeFrom int, resumeCfg *Config) {
 			},
 		},
 		{
-			name:   "Connect to server",
-			always: true,
-			fn: func() error {
-				client, err := connectSSH(cfg.ServerIP, "22", cfg.SSHUser, cfg.SSHPass)
-				if err != nil {
-					return err
-				}
-				remote = &Remote{client: client, sudoPass: cfg.SudoPass}
-				return nil
+			Name:   "Connect to server",
+			Always: true,
+			Fn: func() error {
+				var err error
+				remote, err = server.Connect(cfg.ServerIP, cfg.SSHUser, cfg.SSHPass, cfg.SudoPass)
+				return err
 			},
 		},
-		{name: "Update system", fn: func() error { return remote.run(`apt update && apt upgrade -y`) }},
-		{name: "Install dependencies", fn: func() error {
-			return remote.run(`apt install -y curl git ufw debian-keyring debian-archive-keyring apt-transport-https`)
+		{Name: "Update system", Fn: func() error { return remote.Run(`apt update && apt upgrade -y`) }},
+		{Name: "Install dependencies", Fn: func() error {
+			return remote.Run(`apt install -y curl git ufw debian-keyring debian-archive-keyring apt-transport-https`)
 		}},
-		{name: "Install MariaDB", fn: func() error {
-			return remote.run(`apt install -y mariadb-server && systemctl start mariadb && systemctl enable mariadb`)
+		{Name: "Install MariaDB", Fn: func() error {
+			return remote.Run(`apt install -y mariadb-server && systemctl start mariadb && systemctl enable mariadb`)
 		}},
-		{name: "Secure MariaDB", fn: func() error {
+		{Name: "Secure MariaDB", Fn: func() error {
 			input := fmt.Sprintf("\ny\n%s\n%s\ny\ny\ny\ny\n", cfg.DBRootPass, cfg.DBRootPass)
-			return remote.runWithInput(`mysql_secure_installation`, input)
+			return remote.RunWithInput(`mysql_secure_installation`, input)
 		}},
-		{name: "Create database and user", fn: func() error {
+		{Name: "Create database and user", Fn: func() error {
 			sql := fmt.Sprintf(
 				"CREATE DATABASE IF NOT EXISTS %s;\n"+
 					"CREATE USER IF NOT EXISTS '%s'@'localhost' IDENTIFIED BY '%s';\n"+
 					"GRANT ALL PRIVILEGES ON %s.* TO '%s'@'localhost';\n"+
 					"FLUSH PRIVILEGES;\n",
 				cfg.DBName, cfg.DBUser, cfg.DBPass, cfg.DBName, cfg.DBUser)
-			return remote.runWithInput(fmt.Sprintf(`mysql -u root -p%s`, cfg.DBRootPass), sql)
+			return remote.RunWithInput(fmt.Sprintf(`mysql -u root -p%s`, cfg.DBRootPass), sql)
 		}},
 		{
-			name: "Import default tables",
-			fn: func() error {
+			Name: "Import default tables",
+			Fn: func() error {
 				fmt.Println("   Fetching SQL from GitHub...")
-				sql, err := ghReadFile(upstreamBackend, sqlFile, trackBranch)
+				sql, err := gh.ReadFile(upstreamBackend, sqlFile, trackBranch)
 				if err != nil {
 					return err
 				}
-				return remote.runWithInput(
+				return remote.RunWithInput(
 					fmt.Sprintf(`mysql -u root -p%s %s`, cfg.DBRootPass, cfg.DBName), sql)
 			},
 		},
-		{name: "Install Caddy", fn: func() error {
-			return remote.run(`
+		{Name: "Install Caddy", Fn: func() error {
+			return remote.Run(`
 curl -1sLf 'https://dl.cloudsmith.io/public/caddy/stable/gpg.key' | gpg --dearmor -o /usr/share/keyrings/caddy-stable-archive-keyring.gpg
 curl -1sLf 'https://dl.cloudsmith.io/public/caddy/stable/debian.deb.txt' | tee /etc/apt/sources.list.d/caddy-stable.list
 apt update && apt install -y caddy`)
 		}},
-		{name: "Create app directories", fn: func() error {
-			return remote.run(`
+		{Name: "Create app directories", Fn: func() error {
+			return remote.Run(`
 mkdir -p /var/www/frontend /var/www/backend
 chown -R www-data:www-data /var/www/frontend
 chown -R cuento:cuento /var/www/backend
 chmod -R 755 /var/www`)
 		}},
 		{
-			name: "Configure Caddy",
-			fn: func() error {
+			Name: "Configure Caddy",
+			Fn: func() error {
 				caddyfile := caddyfileFor(cfg.Domain)
-				if err := remote.writeFile(caddyfile, "/etc/caddy/Caddyfile"); err != nil {
+				if err := remote.WriteFile(caddyfile, "/etc/caddy/Caddyfile"); err != nil {
 					return err
 				}
-				return remote.run(`systemctl reload caddy`)
+				return remote.Run(`systemctl reload caddy`)
 			},
 		},
-		{name: "Create system user", fn: func() error {
-			return remote.run(`id cuento &>/dev/null || useradd -r -s /bin/false cuento
+		{Name: "Create system user", Fn: func() error {
+			return remote.Run(`id cuento &>/dev/null || useradd -r -s /bin/false cuento
 usermod -aG www-data cuento`)
 		}},
 		{
-			name: "Install backend systemd service",
-			fn: func() error {
-				jwtSecret, err := generateJWTSecret()
+			Name: "Install backend systemd service",
+			Fn: func() error {
+				jwtSecret, err := server.GenerateSecret()
 				if err != nil {
 					return err
 				}
 				unit := backendUnitFor(cfg.DBUser, cfg.DBPass, cfg.DBName, jwtSecret)
-				if err := remote.writeFile(unit, "/etc/systemd/system/cuento-backend.service"); err != nil {
+				if err := remote.WriteFile(unit, "/etc/systemd/system/cuento-backend.service"); err != nil {
 					return err
 				}
-				return remote.run(`systemctl daemon-reload && systemctl enable cuento-backend`)
+				return remote.Run(`systemctl daemon-reload && systemctl enable cuento-backend`)
 			},
 		},
-		{name: "Configure firewall", fn: func() error {
-			return remote.run(`ufw allow 22 && ufw allow 80 && ufw allow 443 && ufw --force enable`)
+		{Name: "Configure firewall", Fn: func() error {
+			return remote.Run(`ufw allow 22 && ufw allow 80 && ufw allow 443 && ufw --force enable`)
 		}},
 		{
-			name: "Upload SSH public key to server",
-			fn: func() error {
+			Name: "Upload SSH public key to server",
+			Fn: func() error {
 				pubKey := strings.TrimSpace(string(cfg.SSHPublicKey))
-				return remote.run(fmt.Sprintf(`
+				return remote.Run(fmt.Sprintf(`
 mkdir -p ~/.ssh && chmod 700 ~/.ssh
 echo '%s' >> ~/.ssh/authorized_keys
 chmod 600 ~/.ssh/authorized_keys`, pubKey))
 			},
 		},
 		{
-			name: "Trigger Sonic install pipeline",
-			fn: func() error {
-				if err := ghDispatchWorkflow(cfg.BackendFork, "sonic.yml", "main"); err != nil {
+			Name: "Trigger Sonic install pipeline",
+			Fn: func() error {
+				if err := gh.DispatchWorkflow(cfg.BackendFork, "sonic.yml", "main"); err != nil {
 					return err
 				}
-				fmt.Println(cyan("   The search engine is being installed in the background and will be ready in 10–15 minutes."))
+				fmt.Println(cli.Cyan("   The search engine is being installed in the background and will be ready in 10–15 minutes."))
 				return nil
 			},
 		},
 		{
-			name: "Trigger Qdrant install pipeline",
-			fn: func() error {
-				if err := ghDispatchWorkflow(cfg.BackendFork, "qdrant.yml", "main"); err != nil {
+			Name: "Trigger Qdrant install pipeline",
+			Fn: func() error {
+				if err := gh.DispatchWorkflow(cfg.BackendFork, "qdrant.yml", "main"); err != nil {
 					return err
 				}
-				fmt.Println(cyan("   Qdrant is being installed in the background and will be ready in a few minutes."))
+				fmt.Println(cli.Cyan("   Qdrant is being installed in the background and will be ready in a few minutes."))
 				return nil
 			},
 		},
 		{
-			name: "Trigger nginx image hosting pipeline",
-			fn: func() error {
-				if err := ghDispatchWorkflow(cfg.BackendFork, "nginx-image-hosting.yml", "main"); err != nil {
+			Name: "Trigger nginx image hosting pipeline",
+			Fn: func() error {
+				if err := gh.DispatchWorkflow(cfg.BackendFork, "nginx-image-hosting.yml", "main"); err != nil {
 					return err
 				}
-				fmt.Println(cyan("   Nginx image hosting is being set up in the background (builds from source, takes ~10 minutes)."))
+				fmt.Println(cli.Cyan("   Nginx image hosting is being set up in the background (builds from source, takes ~10 minutes)."))
 				return nil
 			},
 		},
@@ -317,7 +319,7 @@ chmod 600 ~/.ssh/authorized_keys`, pubKey))
 	})
 
 	if remote != nil {
-		remote.client.Close()
+		remote.Close()
 	}
 
 	// Final config save, then mark setup complete.
@@ -329,9 +331,9 @@ chmod 600 ~/.ssh/authorized_keys`, pubKey))
 	fmt.Printf("  Frontend → github.com/%s\n", cfg.FrontendFork)
 	fmt.Printf("  Site     → https://%s  (live once pipelines finish)\n", cfg.Domain)
 	fmt.Println()
-	fmt.Println(yellow("  Recommended next steps:"))
-	fmt.Println(yellow("    1. Import default permissions"))
-	fmt.Println(yellow("    2. Add a system user for the initial configuration"))
+	fmt.Println(cli.Yellow("  Recommended next steps:"))
+	fmt.Println(cli.Yellow("    1. Import default permissions"))
+	fmt.Println(cli.Yellow("    2. Add a system user for the initial configuration"))
 	fmt.Println()
 }
 

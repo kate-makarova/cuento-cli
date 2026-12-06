@@ -6,6 +6,8 @@ import (
 	"io"
 	"os"
 	"sort"
+
+	"github.com/kate-makarova/cuento-cli/pkg/cli"
 )
 
 // ─── Non-interactive commands ─────────────────────────────────────────────────
@@ -91,7 +93,7 @@ func noExtraArgs(args []string) error {
 // runCommand runs one command from the command line and returns the exit code.
 // Failures inside a command exit with status 1 through fatalExit.
 func runCommand(args []string, app *AppConfig) int {
-	nonInteractive = true
+	cli.NonInteractive = true
 
 	cmd, err := parseCommand(args, app.Projects)
 	if err != nil {

@@ -6,6 +6,8 @@ import (
 	"os"
 	"sort"
 	"strconv"
+
+	"github.com/kate-makarova/cuento-cli/pkg/cli"
 )
 
 // ─── Upstream repos ───────────────────────────────────────────────────────────
@@ -21,9 +23,9 @@ const (
 
 func printBanner() {
 	fmt.Println()
-	fmt.Println(bold(blue("╔══════════════════════════════════════╗")))
-	fmt.Println(bold(blue(fmt.Sprintf("║         Cuento CLI %-18s║", cliVersion))))
-	fmt.Println(bold(blue("╚══════════════════════════════════════╝")))
+	fmt.Println(cli.Bold(cli.Blue("╔══════════════════════════════════════╗")))
+	fmt.Println(cli.Bold(cli.Blue(fmt.Sprintf("║         Cuento CLI %-18s║", cliVersion))))
+	fmt.Println(cli.Bold(cli.Blue("╚══════════════════════════════════════╝")))
 	fmt.Println()
 }
 
@@ -45,9 +47,9 @@ func main() {
 		sort.Strings(projects)
 
 		if len(projects) > 0 {
-			fmt.Println(bold("Select a project:"))
+			fmt.Println(cli.Bold("Select a project:"))
 		} else {
-			fmt.Println(bold("No existing projects found."))
+			fmt.Println(cli.Bold("No existing projects found."))
 		}
 		fmt.Println()
 
@@ -60,12 +62,12 @@ func main() {
 		fmt.Printf("  %d. Exit\n", exitIdx)
 		fmt.Println()
 
-		choice := promptRequired("Enter choice")
+		choice := cli.PromptRequired("Enter choice")
 		fmt.Println()
 
 		n, err := strconv.Atoi(choice)
 		if err != nil || n < 1 || n > exitIdx {
-			fmt.Println(red("Invalid choice."))
+			fmt.Println(cli.Red("Invalid choice."))
 			continue
 		}
 
@@ -84,8 +86,8 @@ func main() {
 
 		// If setup was interrupted mid-way, offer to resume before showing the normal menu.
 		if saved.SetupStep > 0 {
-			fmt.Printf(yellow("  ⚠  Setup was interrupted (completed %d steps).\n"), saved.SetupStep-1)
-			if confirm("Resume setup from where it left off?") {
+			fmt.Printf(cli.Yellow("  ⚠  Setup was interrupted (completed %d steps).\n"), saved.SetupStep-1)
+			if cli.Confirm("Resume setup from where it left off?") {
 				resumeCfg := &Config{
 					ProjectName:  name,
 					GitHubToken:  saved.GitHubToken,
@@ -115,7 +117,7 @@ func main() {
 			fmt.Println()
 		}
 
-		fmt.Printf(bold("Project: %s\n"), name)
+		fmt.Printf(cli.Bold("Project: %s\n"), name)
 		fmt.Println()
 		fmt.Println("  1. Update")
 		fmt.Println("  2. Add user")
@@ -130,7 +132,7 @@ func main() {
 		fmt.Println("  11. Set JWT secret")
 		fmt.Println()
 
-		action := promptRequired("Enter choice")
+		action := cli.PromptRequired("Enter choice")
 		fmt.Println()
 
 		switch action {
@@ -158,7 +160,7 @@ func main() {
 		case "11":
 			runSetJWTSecret(app, name, saved)
 		default:
-			fmt.Println(red("Invalid choice."))
+			fmt.Println(cli.Red("Invalid choice."))
 		}
 	}
 }
