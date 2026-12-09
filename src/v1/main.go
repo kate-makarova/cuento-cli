@@ -130,6 +130,7 @@ func main() {
 		fmt.Println("  9. Set superuser")
 		fmt.Println("  10. Database backup")
 		fmt.Println("  11. Set JWT secret")
+		fmt.Println("  12. Remove old columns")
 		fmt.Println()
 
 		action := cli.PromptRequired("Enter choice")
@@ -159,6 +160,8 @@ func main() {
 			runDatabaseBackup(app, name, saved)
 		case "11":
 			runSetJWTSecret(app, name, saved)
+		case "12":
+			runOldColumns(name, saved, confirmDropColumns)
 		default:
 			fmt.Println(cli.Red("Invalid choice."))
 		}

@@ -45,3 +45,43 @@ func TestCreateTableSQL(t *testing.T) {
 		t.Error("a statement must stop at its own semicolon")
 	}
 }
+
+func TestParseTables_AlterAddColumn(t *testing.T) {
+	t.Parallel()
+	sql := "CREATE TABLE public_keys (\n  id INT PRIMARY KEY\n);\n" +
+		"CREATE TABLE messages (\n  id INT PRIMARY KEY\n);\n" +
+		"-- key versioning\n" +
+		"ALTER TABLE public_keys ADD COLUMN is_active boolean not null default true;\n" +
+		"ALTER TABLE `messages` ADD COLUMN IF NOT EXISTS\n    author_key_id int null;\n" +
+		"ALTER TABLE messages\n    ADD CONSTRAINT fk_author foreign key (author_key_id) references public_keys (id);\n" +
+		"ALTER TABLE ghosts ADD COLUMN note text null;\n"
+	tables := ParseTables(sql)
+
+	tests := []struct {
+		table, column, want string
+	}{
+		{"public_keys", "is_active", "is_active boolean not null default true"},
+		{"messages", "author_key_id", "author_key_id int null"},
+	}
+	for _, tt := range tests {
+		if got := tables[tt.table][tt.column]; got != tt.want {
+			t.Errorf("%s.%s = %q, want %q", tt.table, tt.column, got, tt.want)
+		}
+	}
+	if _, ok := tables["messages"]["fk_author"]; ok {
+		t.Error("ADD CONSTRAINT must not become a column")
+	}
+	if _, ok := tables["ghosts"]; ok {
+		t.Error("ADD COLUMN on a table the file never creates must be ignored")
+	}
+}
+
+func TestGenerateMigration_AlterAddColumn(t *testing.T) {
+	t.Parallel()
+	oldSQL := "CREATE TABLE public_keys (\n  id INT PRIMARY KEY\n);\n"
+	newSQL := oldSQL + "ALTER TABLE public_keys ADD COLUMN is_active boolean not null default true;\n"
+	steps := GenerateMigration(oldSQL, newSQL)
+	if len(steps) != 1 || !strings.Contains(steps[0].Forward, "ADD COLUMN is_active boolean not null default true") {
+		t.Errorf("steps = %+v, want one ADD COLUMN is_active", steps)
+	}
+}

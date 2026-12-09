@@ -332,6 +332,10 @@ type diagnosticsSession struct {
 	reports []tableReport
 }
 
+func (s *diagnosticsSession) mysqlCommand() string {
+	return fmt.Sprintf(`MYSQL_PWD='%s' mysql -u %s %s`, s.cfg.DBPass, s.cfg.DBUser, s.cfg.DBName)
+}
+
 func collectDiagnostics(projectName string, saved *ProjectConfig) *diagnosticsSession {
 	if saved == nil {
 		cli.FatalExit(cli.Red("  ✗ No saved config for project " + projectName))
@@ -474,7 +478,7 @@ func printTableReport(r tableReport) {
 
 // offerTableFix asks whether to create, recreate or alter a table. Menu only.
 func offerTableFix(s *diagnosticsSession, r tableReport) {
-	mysqlCmd := fmt.Sprintf(`MYSQL_PWD='%s' mysql -u %s %s`, s.cfg.DBPass, s.cfg.DBUser, s.cfg.DBName)
+	mysqlCmd := s.mysqlCommand()
 
 	switch {
 	case r.status == tableMissing:

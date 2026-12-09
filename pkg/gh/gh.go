@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"net/url"
 	"os"
 	"os/exec"
 	"runtime"
@@ -116,6 +117,30 @@ func ReadFile(repo, path, ref string) (string, error) {
 	raw := strings.ReplaceAll(strings.TrimSpace(string(out)), "\n", "")
 	decoded, err := base64.StdEncoding.DecodeString(raw)
 	return string(decoded), err
+}
+
+// Commit is one commit from a file's history.
+type Commit struct {
+	SHA  string
+	Date string // committer date, RFC 3339
+}
+
+// FileCommits lists the commits on branch that changed path, newest first.
+func FileCommits(repo, path, branch string) ([]Commit, error) {
+	endpoint := fmt.Sprintf("repos/%s/commits?sha=%s&path=%s&per_page=100",
+		repo, url.QueryEscape(branch), url.QueryEscape(path))
+	out, err := cli.LocalOutput("gh", "api", "--paginate", endpoint,
+		"--jq", `.[] | .sha + " " + .commit.committer.date`)
+	if err != nil {
+		return nil, fmt.Errorf("listing commits of %s in %s: %w", path, repo, err)
+	}
+	var commits []Commit
+	for _, line := range strings.Split(strings.TrimSpace(out), "\n") {
+		if sha, date, ok := strings.Cut(line, " "); ok {
+			commits = append(commits, Commit{SHA: sha, Date: date})
+		}
+	}
+	return commits, nil
 }
 
 func LatestCommit(repo, branch string) (string, error) {
