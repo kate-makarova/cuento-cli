@@ -26,6 +26,8 @@ func TestParseCommand_Valid(t *testing.T) {
 		{"diagnostics json", []string{"diagnostics", "--project", "dominion", "--json"}, command{name: "diagnostics", project: "dominion", asJSON: true}},
 		{"reset pipeline", []string{"reset-pipeline", "--project", "dominion"}, command{name: "reset-pipeline", project: "dominion"}},
 		{"set JWT secret", []string{"set-jwt-secret", "--project", "dominion"}, command{name: "set-jwt-secret", project: "dominion"}},
+		{"remove old columns", []string{"remove-old-columns", "--project", "dominion"}, command{name: "remove-old-columns", project: "dominion"}},
+		{"remove old columns applied", []string{"remove-old-columns", "--project", "dominion", "--apply"}, command{name: "remove-old-columns", project: "dominion", apply: true}},
 	}
 
 	for _, tt := range tests {
@@ -58,6 +60,8 @@ func TestParseCommand_UsageErrors(t *testing.T) {
 		{"flag of another command", []string{"update", "--project", "dominion", "--json"}},
 		{"extra argument", []string{"reset-pipeline", "--project", "dominion", "now"}},
 		{"argument after list", []string{"list", "all"}},
+		{"remove old columns without project", []string{"remove-old-columns", "--apply"}},
+		{"apply on another command", []string{"diagnostics", "--project", "dominion", "--apply"}},
 	}
 
 	for _, tt := range tests {

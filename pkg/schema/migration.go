@@ -18,6 +18,10 @@ var reCreateTable = regexp.MustCompile(
 var reColumnName = regexp.MustCompile("^\\s*`?(\\w+)`?\\s+")
 var rePKCols = regexp.MustCompile(`(?i)primary\s+key\s*\(([^)]+)\)`)
 
+// reAddColumn matches a single-column "ALTER TABLE t ADD COLUMN def;" statement.
+var reAddColumn = regexp.MustCompile(
+	"(?i)ALTER\\s+TABLE\\s+`?(\\w+)`?\\s+ADD\\s+COLUMN\\s+(?:IF\\s+NOT\\s+EXISTS\\s+)?([^;,]+);")
+
 // ParseTables returns map[tableName]map[columnName]fullColumnDef.
 func ParseTables(sql string) map[string]map[string]string {
 	tables := make(map[string]map[string]string)
@@ -78,7 +82,23 @@ func ParseTables(sql string) map[string]map[string]string {
 		}
 		tables[name] = cols
 	}
+	addAlteredColumns(sql, tables)
 	return tables
+}
+
+// addAlteredColumns adds the columns that the schema file adds with
+// ALTER TABLE ... ADD COLUMN after creating the table.
+func addAlteredColumns(sql string, tables map[string]map[string]string) {
+	for _, m := range reAddColumn.FindAllStringSubmatch(sql, -1) {
+		cols, ok := tables[strings.ToLower(m[1])]
+		if !ok {
+			continue
+		}
+		def := strings.Join(strings.Fields(m[2]), " ")
+		if cm := reColumnName.FindStringSubmatch(def); len(cm) > 1 {
+			cols[strings.ToLower(cm[1])] = def
+		}
+	}
 }
 
 // extractInserts returns all INSERT statements from sql (single- or multi-line).
