@@ -45,14 +45,7 @@ func ParseTables(sql string) map[string]map[string]string {
 				}
 				continue
 			}
-			// Skip constraint / index lines. Use word-boundary checks so column
-			// names like key_author or index_col are not accidentally skipped.
-			if strings.HasPrefix(upper, "PRIMARY ") ||
-				strings.HasPrefix(upper, "UNIQUE ") || strings.HasPrefix(upper, "UNIQUE\t") ||
-				upper == "KEY" || strings.HasPrefix(upper, "KEY ") || strings.HasPrefix(upper, "KEY\t") || strings.HasPrefix(upper, "KEY`") ||
-				strings.HasPrefix(upper, "INDEX ") || strings.HasPrefix(upper, "INDEX\t") ||
-				strings.HasPrefix(upper, "CONSTRAINT ") ||
-				strings.HasPrefix(upper, "FOREIGN ") {
+			if isIndexOrConstraintLine(upper) {
 				continue
 			}
 			if cm := reColumnName.FindStringSubmatch(line); len(cm) > 1 {
@@ -207,9 +200,7 @@ func parseTablePKs(sql string) map[string][]string {
 			for _, line := range strings.Split(body, "\n") {
 				line = strings.TrimSpace(strings.TrimRight(line, ","))
 				upper := strings.ToUpper(line)
-				if strings.HasPrefix(upper, "PRIMARY ") || strings.HasPrefix(upper, "UNIQUE ") ||
-					strings.HasPrefix(upper, "KEY ") || strings.HasPrefix(upper, "INDEX ") ||
-					strings.HasPrefix(upper, "CONSTRAINT ") || strings.HasPrefix(upper, "FOREIGN ") {
+				if isIndexOrConstraintLine(upper) {
 					continue
 				}
 				if cm := reColumnName.FindStringSubmatch(line); len(cm) > 1 {
@@ -338,6 +329,9 @@ func GenerateMigration(oldSQL, newSQL string) []Step {
 			})
 		}
 	}
+
+	// After the column changes: a new index may cover a new column.
+	steps = append(steps, indexSteps(oldSQL, newSQL, oldTables)...)
 
 	// Find INSERT statements present in new but not in old.
 	// No revert: INSERT IGNORE is idempotent seed data; reverting risks deleting
