@@ -22,6 +22,7 @@ const usageText = `Usage:
   cuento-cli reset-pipeline --project NAME
   cuento-cli set-jwt-secret --project NAME
   cuento-cli remove-old-columns --project NAME [--apply]
+  cuento-cli download-files --project NAME [--output FILE]
   cuento-cli version
   cuento-cli help
 
@@ -35,6 +36,7 @@ type command struct {
 	applyMigration bool
 	asJSON         bool
 	apply          bool
+	output         string
 }
 
 // usageError marks mistakes in the command line itself (exit code 2).
@@ -56,7 +58,7 @@ func parseCommand(args []string, projects map[string]*ProjectConfig) (command, e
 		return cmd, noExtraArgs(args[1:])
 	case "list":
 		return cmd, noExtraArgs(args[1:])
-	case "update", "diagnostics", "reset-pipeline", "set-jwt-secret", "remove-old-columns":
+	case "update", "diagnostics", "reset-pipeline", "set-jwt-secret", "remove-old-columns", "download-files":
 	default:
 		return command{}, usageError{fmt.Sprintf("unknown command %q", cmd.name)}
 	}
@@ -71,6 +73,8 @@ func parseCommand(args []string, projects map[string]*ProjectConfig) (command, e
 		fs.BoolVar(&cmd.asJSON, "json", false, "print the report as JSON")
 	case "remove-old-columns":
 		fs.BoolVar(&cmd.apply, "apply", false, "back up and remove the columns found")
+	case "download-files":
+		fs.StringVar(&cmd.output, "output", "", "local file to save the archive to")
 	}
 	if err := fs.Parse(args[1:]); err != nil {
 		return command{}, usageError{fmt.Sprintf("%s: %v", cmd.name, err)}
@@ -141,6 +145,8 @@ func runCommand(args []string, app *AppConfig) int {
 		runSetJWTSecret(app, cmd.project, saved)
 	case "remove-old-columns":
 		runOldColumns(cmd.project, saved, flagDropColumns(cmd.apply))
+	case "download-files":
+		runDownloadFiles(cmd.project, saved, cmd.output)
 	}
 	return 0
 }

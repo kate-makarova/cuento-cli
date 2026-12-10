@@ -6,6 +6,7 @@ import (
 	"crypto/rand"
 	"encoding/pem"
 	"fmt"
+	"io"
 	"net"
 	"os"
 	"strings"
@@ -93,6 +94,18 @@ func (r *Remote) RunWithOutput(script, stdin string) (string, error) {
 		return "", err
 	}
 	return out.String(), nil
+}
+
+// RunToWriter runs script and streams its standard output into w, for output too large to hold in memory.
+func (r *Remote) RunToWriter(script string, w io.Writer) error {
+	sess, err := r.client.NewSession()
+	if err != nil {
+		return err
+	}
+	defer sess.Close()
+	sess.Stdout = w
+	sess.Stderr = os.Stderr
+	return sess.Run(script)
 }
 
 func (r *Remote) WriteFile(content, remotePath string) error {
