@@ -28,6 +28,8 @@ func TestParseCommand_Valid(t *testing.T) {
 		{"set JWT secret", []string{"set-jwt-secret", "--project", "dominion"}, command{name: "set-jwt-secret", project: "dominion"}},
 		{"remove old columns", []string{"remove-old-columns", "--project", "dominion"}, command{name: "remove-old-columns", project: "dominion"}},
 		{"remove old columns applied", []string{"remove-old-columns", "--project", "dominion", "--apply"}, command{name: "remove-old-columns", project: "dominion", apply: true}},
+		{"download files", []string{"download-files", "--project", "dominion"}, command{name: "download-files", project: "dominion"}},
+		{"download files to a file", []string{"download-files", "--project", "dominion", "--output", "/tmp/f.tar.gz"}, command{name: "download-files", project: "dominion", output: "/tmp/f.tar.gz"}},
 	}
 
 	for _, tt := range tests {
@@ -62,6 +64,9 @@ func TestParseCommand_UsageErrors(t *testing.T) {
 		{"argument after list", []string{"list", "all"}},
 		{"remove old columns without project", []string{"remove-old-columns", "--apply"}},
 		{"apply on another command", []string{"diagnostics", "--project", "dominion", "--apply"}},
+		{"download files without project", []string{"download-files", "--output", "f.tar.gz"}},
+		{"download files output without value", []string{"download-files", "--project", "dominion", "--output"}},
+		{"output on another command", []string{"update", "--project", "dominion", "--output", "f.tar.gz"}},
 	}
 
 	for _, tt := range tests {
