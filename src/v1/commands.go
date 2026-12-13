@@ -23,6 +23,7 @@ const usageText = `Usage:
   cuento-cli set-jwt-secret --project NAME
   cuento-cli remove-old-columns --project NAME [--apply]
   cuento-cli download-files --project NAME [--output FILE]
+  cuento-cli recount-totals --project NAME
   cuento-cli version
   cuento-cli help
 
@@ -58,7 +59,7 @@ func parseCommand(args []string, projects map[string]*ProjectConfig) (command, e
 		return cmd, noExtraArgs(args[1:])
 	case "list":
 		return cmd, noExtraArgs(args[1:])
-	case "update", "diagnostics", "reset-pipeline", "set-jwt-secret", "remove-old-columns", "download-files":
+	case "update", "diagnostics", "reset-pipeline", "set-jwt-secret", "remove-old-columns", "download-files", "recount-totals":
 	default:
 		return command{}, usageError{fmt.Sprintf("unknown command %q", cmd.name)}
 	}
@@ -147,6 +148,8 @@ func runCommand(args []string, app *AppConfig) int {
 		runOldColumns(cmd.project, saved, flagDropColumns(cmd.apply))
 	case "download-files":
 		runDownloadFiles(cmd.project, saved, cmd.output)
+	case "recount-totals":
+		runRecountTotals(cmd.project, saved)
 	}
 	return 0
 }

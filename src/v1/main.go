@@ -132,6 +132,7 @@ func main() {
 		fmt.Println("  11. Set JWT secret")
 		fmt.Println("  12. Remove old columns")
 		fmt.Println("  13. Download static files")
+		fmt.Println("  14. Recount forum totals")
 		fmt.Println()
 
 		action := cli.PromptRequired("Enter choice")
@@ -165,6 +166,8 @@ func main() {
 			runOldColumns(name, saved, confirmDropColumns)
 		case "13":
 			runDownloadFiles(name, saved, "")
+		case "14":
+			runRecountTotals(name, saved)
 		default:
 			fmt.Println(cli.Red("Invalid choice."))
 		}
