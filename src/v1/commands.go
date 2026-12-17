@@ -23,6 +23,7 @@ const usageText = `Usage:
   cuento-cli set-jwt-secret --project NAME
   cuento-cli remove-old-columns --project NAME [--apply]
   cuento-cli download-files --project NAME [--output FILE]
+  cuento-cli restore --project NAME [--dump FILE] [--files FILE] [--apply]
   cuento-cli recount-totals --project NAME
   cuento-cli version
   cuento-cli help
@@ -38,6 +39,8 @@ type command struct {
 	asJSON         bool
 	apply          bool
 	output         string
+	dump           string
+	files          string
 }
 
 // usageError marks mistakes in the command line itself (exit code 2).
@@ -59,7 +62,7 @@ func parseCommand(args []string, projects map[string]*ProjectConfig) (command, e
 		return cmd, noExtraArgs(args[1:])
 	case "list":
 		return cmd, noExtraArgs(args[1:])
-	case "update", "diagnostics", "reset-pipeline", "set-jwt-secret", "remove-old-columns", "download-files", "recount-totals":
+	case "update", "diagnostics", "reset-pipeline", "set-jwt-secret", "remove-old-columns", "download-files", "recount-totals", "restore":
 	default:
 		return command{}, usageError{fmt.Sprintf("unknown command %q", cmd.name)}
 	}
@@ -76,6 +79,10 @@ func parseCommand(args []string, projects map[string]*ProjectConfig) (command, e
 		fs.BoolVar(&cmd.apply, "apply", false, "back up and remove the columns found")
 	case "download-files":
 		fs.StringVar(&cmd.output, "output", "", "local file to save the archive to")
+	case "restore":
+		fs.StringVar(&cmd.dump, "dump", "", "database dump to load (.sql or .sql.gz)")
+		fs.StringVar(&cmd.files, "files", "", "forum files archive to copy (.tar.gz)")
+		fs.BoolVar(&cmd.apply, "apply", false, "restore; without it the files are only checked")
 	}
 	if err := fs.Parse(args[1:]); err != nil {
 		return command{}, usageError{fmt.Sprintf("%s: %v", cmd.name, err)}
@@ -85,6 +92,9 @@ func parseCommand(args []string, projects map[string]*ProjectConfig) (command, e
 	}
 	if cmd.project == "" {
 		return command{}, usageError{fmt.Sprintf("%s: --project is required", cmd.name)}
+	}
+	if cmd.name == "restore" && cmd.dump == "" && cmd.files == "" {
+		return command{}, usageError{"restore: give --dump, --files or both"}
 	}
 	if _, ok := projects[cmd.project]; !ok {
 		return command{}, usageError{fmt.Sprintf("unknown project %q (see cuento-cli list)", cmd.project)}
@@ -150,6 +160,8 @@ func runCommand(args []string, app *AppConfig) int {
 		runDownloadFiles(cmd.project, saved, cmd.output)
 	case "recount-totals":
 		runRecountTotals(cmd.project, saved)
+	case "restore":
+		runRestore(cmd.project, saved, restoreInputs{dump: cmd.dump, files: cmd.files}, flagRestore(cmd.apply))
 	}
 	return 0
 }

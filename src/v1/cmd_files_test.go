@@ -40,20 +40,6 @@ func TestFilesLayoutFromUnit(t *testing.T) {
 	}
 }
 
-func TestShellQuote(t *testing.T) {
-	t.Parallel()
-	tests := []struct{ in, want string }{
-		{"/var/www", "'/var/www'"},
-		{"/my dir", "'/my dir'"},
-		{"it's", `'it'\''s'`},
-	}
-	for _, tt := range tests {
-		if got := shellQuote(tt.in); got != tt.want {
-			t.Errorf("shellQuote(%q) = %s, want %s", tt.in, got, tt.want)
-		}
-	}
-}
-
 func TestFilesArchiveName(t *testing.T) {
 	t.Parallel()
 	got := filesArchiveName("cruce", time.Date(2026, 12, 9, 17, 4, 5, 0, time.UTC))

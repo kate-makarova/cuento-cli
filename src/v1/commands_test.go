@@ -31,6 +31,9 @@ func TestParseCommand_Valid(t *testing.T) {
 		{"download files", []string{"download-files", "--project", "dominion"}, command{name: "download-files", project: "dominion"}},
 		{"download files to a file", []string{"download-files", "--project", "dominion", "--output", "/tmp/f.tar.gz"}, command{name: "download-files", project: "dominion", output: "/tmp/f.tar.gz"}},
 		{"recount totals", []string{"recount-totals", "--project", "dominion"}, command{name: "recount-totals", project: "dominion"}},
+		{"restore check", []string{"restore", "--project", "dominion", "--dump", "d.sql"}, command{name: "restore", project: "dominion", dump: "d.sql"}},
+		{"restore files", []string{"restore", "--project", "dominion", "--files", "f.tar.gz", "--apply"}, command{name: "restore", project: "dominion", files: "f.tar.gz", apply: true}},
+		{"restore both", []string{"restore", "--project", "dominion", "--dump", "d.sql.gz", "--files", "f.tar.gz"}, command{name: "restore", project: "dominion", dump: "d.sql.gz", files: "f.tar.gz"}},
 	}
 
 	for _, tt := range tests {
@@ -70,6 +73,10 @@ func TestParseCommand_UsageErrors(t *testing.T) {
 		{"output on another command", []string{"update", "--project", "dominion", "--output", "f.tar.gz"}},
 		{"recount totals without project", []string{"recount-totals"}},
 		{"recount totals with an apply flag", []string{"recount-totals", "--project", "dominion", "--apply"}},
+		{"restore without inputs", []string{"restore", "--project", "dominion", "--apply"}},
+		{"restore without project", []string{"restore", "--dump", "d.sql"}},
+		{"restore dump without value", []string{"restore", "--project", "dominion", "--dump"}},
+		{"dump on another command", []string{"update", "--project", "dominion", "--dump", "d.sql"}},
 	}
 
 	for _, tt := range tests {
