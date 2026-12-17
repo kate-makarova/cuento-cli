@@ -235,12 +235,15 @@ curl -1sLf 'https://dl.cloudsmith.io/public/caddy/stable/gpg.key' | gpg --dearmo
 curl -1sLf 'https://dl.cloudsmith.io/public/caddy/stable/debian.deb.txt' | tee /etc/apt/sources.list.d/caddy-stable.list
 apt update && apt install -y caddy`)
 		}},
+		// files-archive is beside the public directory, where the backend keeps the forum files
+		// archive admins download from the Backup page; Caddy does not serve it.
 		{Name: "Create app directories", Fn: func() error {
 			return remote.Run(`
-mkdir -p /var/www/frontend /var/www/backend
+mkdir -p /var/www/frontend /var/www/backend /var/www/files-archive
 chown -R www-data:www-data /var/www/frontend
-chown -R cuento:cuento /var/www/backend
-chmod -R 755 /var/www`)
+chown -R cuento:cuento /var/www/backend /var/www/files-archive
+chmod -R 755 /var/www
+chmod 750 /var/www/files-archive`)
 		}},
 		{
 			Name: "Configure Caddy",
