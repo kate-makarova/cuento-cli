@@ -71,17 +71,12 @@ func filesLayoutFromUnit(unit string) filesLayout {
 	return l
 }
 
-// shellQuote wraps s in single quotes for a POSIX shell.
-func shellQuote(s string) string {
-	return "'" + strings.ReplaceAll(s, "'", `'\''`) + "'"
-}
-
 // downloadFilesScript writes a gzipped tar of the uploaded files to standard
 // output. Missing items are skipped; avatars kept outside the public folder
 // are stored under avatars/ all the same.
 func downloadFilesScript(l filesLayout) string {
 	var sb strings.Builder
-	fmt.Fprintf(&sb, "set -e\ncd %s\nset --\n", shellQuote(l.publicDir))
+	fmt.Fprintf(&sb, "set -e\ncd %s\nset --\n", server.ShellQuote(l.publicDir))
 	sb.WriteString("for f in main_style*.css custom_style*.css favicon.ico assets reactions; do\n" +
 		"  if [ -e \"$f\" ]; then set -- \"$@\" \"$f\"; fi\ndone\n")
 
@@ -92,8 +87,8 @@ func downloadFilesScript(l filesLayout) string {
 		// their full path from / and only that path is renamed.
 		rel := strings.TrimPrefix(l.avatarDir, "/")
 		fmt.Fprintf(&sb, "if [ -d %s ]; then set -- \"$@\" -C / %s --transform %s; fi\n",
-			shellQuote(l.avatarDir), shellQuote(rel),
-			shellQuote(fmt.Sprintf(`s,^%s\(/\|$\),avatars\1,`, sedEscape(rel))))
+			server.ShellQuote(l.avatarDir), server.ShellQuote(rel),
+			server.ShellQuote(fmt.Sprintf(`s,^%s\(/\|$\),avatars\1,`, sedEscape(rel))))
 	}
 	sb.WriteString("if [ $# -eq 0 ]; then echo \"no uploaded files found in $PWD\" >&2; exit 1; fi\n")
 	sb.WriteString("exec tar czf - \"$@\"\n")

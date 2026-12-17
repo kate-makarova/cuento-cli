@@ -108,6 +108,24 @@ func (r *Remote) RunToWriter(script string, w io.Writer) error {
 	return sess.Run(script)
 }
 
+// Upload streams src into a new file at remotePath, readable only by the SSH user, without
+// sudo: the stream may be larger than memory. A read error from src fails the upload.
+func (r *Remote) Upload(src io.Reader, remotePath string) error {
+	sess, err := r.client.NewSession()
+	if err != nil {
+		return err
+	}
+	defer sess.Close()
+	sess.Stdin = src
+	sess.Stderr = os.Stderr
+	return sess.Run("umask 077 && cat > " + ShellQuote(remotePath))
+}
+
+// ShellQuote wraps s in single quotes for a POSIX shell.
+func ShellQuote(s string) string {
+	return "'" + strings.ReplaceAll(s, "'", `'\''`) + "'"
+}
+
 func (r *Remote) WriteFile(content, remotePath string) error {
 	// Step 1: write content to a temp file without sudo (no password mixing).
 	tmp := "/tmp/cuento_write_tmp"

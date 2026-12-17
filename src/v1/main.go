@@ -133,6 +133,7 @@ func main() {
 		fmt.Println("  12. Remove old columns")
 		fmt.Println("  13. Download static files")
 		fmt.Println("  14. Recount forum totals")
+		fmt.Println("  15. Restore from backup (database dump and/or files archive)")
 		fmt.Println()
 
 		action := cli.PromptRequired("Enter choice")
@@ -168,6 +169,10 @@ func main() {
 			runDownloadFiles(name, saved, "")
 		case "14":
 			runRecountTotals(name, saved)
+		case "15":
+			if in, ok := promptRestoreInputs(); ok {
+				runRestore(name, saved, in, confirmRestore)
+			}
 		default:
 			fmt.Println(cli.Red("Invalid choice."))
 		}
